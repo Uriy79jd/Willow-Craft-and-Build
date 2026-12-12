@@ -37,6 +37,26 @@ const HEIGHT := {
 	"lavender": 0.8, "lupine": 1.0, "foxglove": 1.25, "sunflower": 1.75,
 }
 
+## Saplings: one for every kind of tree, with its leaf colour and shape.
+## Planted in survival they grow into a tree after a few minutes; in creative
+## one tap plants the full-grown tree.
+const SAPLINGS := {
+	"oak": [Color(0.34, 0.55, 0.22), "broad"],
+	"apple_tree": [Color(0.4, 0.6, 0.24), "broad"],
+	"birch": [Color(0.55, 0.72, 0.3), "broad"],
+	"maple": [Color(0.86, 0.4, 0.2), "broad"],
+	"cherry": [Color(0.96, 0.66, 0.78), "broad"],
+	"willow": [Color(0.5, 0.68, 0.32), "droop"],
+	"pine": [Color(0.22, 0.42, 0.25), "cone"],
+	"spruce": [Color(0.16, 0.34, 0.26), "cone"],
+	"palm": [Color(0.42, 0.64, 0.26), "palm"],
+}
+const SAPLING_NAMES := {
+	"oak": "Oak", "apple_tree": "Apple tree", "birch": "Birch", "maple": "Maple", "cherry": "Cherry",
+	"willow": "Willow", "pine": "Pine", "spruce": "Spruce", "palm": "Palm",
+}
+const BARK := Color(0.42, 0.3, 0.2)
+
 const STEM := Color(0.36, 0.56, 0.24)
 const LEAF := Color(0.42, 0.64, 0.28)
 
@@ -45,15 +65,31 @@ static var _material: ShaderMaterial
 
 
 static func all() -> Array:
-	return GRASS + SHORT_FLOWERS + TALL_FLOWERS
+	var out: Array = GRASS + SHORT_FLOWERS + TALL_FLOWERS
+	for species: String in SAPLINGS:
+		out.append(species + "_sapling")
+	return out
 
 
 static func is_plant(id: String) -> bool:
-	return NAMES.has(id)
+	return NAMES.has(id) or sapling_species(id) != ""
+
+
+static func display_name(id: String) -> String:
+	var species := sapling_species(id)
+	return SAPLING_NAMES[species] + " sapling" if species != "" else NAMES.get(id, id)
+
+
+## "oak" for "oak_sapling", "" for anything that isn't a sapling.
+static func sapling_species(id: String) -> String:
+	if not id.ends_with("_sapling"):
+		return ""
+	var species := id.trim_suffix("_sapling")
+	return species if SAPLINGS.has(species) else ""
 
 
 static func height(id: String) -> float:
-	return HEIGHT.get(id, 0.5)
+	return 0.75 if sapling_species(id) != "" else HEIGHT.get(id, 0.5)
 
 
 static func material() -> ShaderMaterial:
@@ -104,12 +140,62 @@ static func mesh(id: String) -> ArrayMesh:
 				_bells(b, top, 0.45 * s, 8, Color(0.92, 0.5, 0.74)), true)
 		"sunflower":
 			_sunflower(b)
+		_:
+			if sapling_species(id) != "":
+				_sapling(b, sapling_species(id))
 	var m := b.commit(material())
 	_meshes[id] = m
 	return m
 
 
 # ----------------------------------------------------------------- shapes
+
+## A young tree: a thin bark stem with a few leaves in its tree's colour and
+## shape (round tufts, drooping willow strands, a little fir, palm fronds).
+static func _sapling(b: _Builder, species: String) -> void:
+	var leaf: Color = SAPLINGS[species][0]
+	var style: String = SAPLINGS[species][1]
+	var top := 0.5 if style != "palm" else 0.42
+	for across: Vector3 in [Vector3.RIGHT, Vector3.BACK]:
+		b.quad(-across * 0.018, across * 0.018, Vector3.UP * top + across * 0.01, Vector3.UP * top - across * 0.01,
+			BARK.darkened(0.2), BARK, 0.12)
+	match style:
+		"cone":
+			# Three tiers of needles, wide at the bottom.
+			for t in 3:
+				var y := 0.22 + t * 0.17
+				var r := 0.24 - t * 0.065
+				for i in 5:
+					var a := i * TAU / 5.0 + t * 0.6
+					var dir := Vector3(cos(a), -0.35, sin(a)).normalized()
+					_leaf_card(b, Vector3.UP * y, dir, r, r * 0.42, leaf.darkened(0.08 * (2 - t)), 0.5 + t * 0.2)
+			_leaf_card(b, Vector3.UP * 0.62, Vector3.UP, 0.12, 0.05, leaf.lightened(0.1), 1.0)
+		"palm":
+			for i in 6:
+				var a := i * TAU / 6.0
+				var dir := Vector3(cos(a), 0.25, sin(a)).normalized()
+				_leaf_card(b, Vector3.UP * top, dir, 0.34, 0.08, leaf, 1.0)
+		"droop":
+			for i in 7:
+				var a := i * TAU / 7.0
+				var dir := Vector3(cos(a), -0.8, sin(a)).normalized()
+				_leaf_card(b, Vector3.UP * (top + 0.04), dir, 0.36, 0.05, leaf, 1.0)
+			_leaf_card(b, Vector3.UP * top, Vector3.UP, 0.12, 0.08, leaf.lightened(0.08), 1.0)
+		_:
+			# Round tufts of leaves along the top half of the stem.
+			for i in 9:
+				var a := i * 2.4
+				var y := 0.28 + (i % 3) * 0.09
+				var dir := Vector3(cos(a), 0.55 - (i % 3) * 0.2, sin(a)).normalized()
+				_leaf_card(b, Vector3.UP * y, dir, 0.17, 0.085, leaf.darkened(0.06 * (i % 2)), 0.6 + y)
+
+
+static func _leaf_card(b: _Builder, root: Vector3, dir: Vector3, length: float, w: float, c: Color, bend: float) -> void:
+	var side := dir.cross(Vector3.UP if absf(dir.y) < 0.95 else Vector3.RIGHT).normalized() * w
+	var mid := root + dir * length * 0.5
+	var tip := root + dir * length
+	b.quad(root, mid + side, tip, mid - side, c.darkened(0.12), c.lightened(0.08), bend * 0.3)
+
 
 ## A tuft of curved blades leaning out from the middle.
 static func _tuft(b: _Builder, blades: int, h_lo: float, h_hi: float, w_lo: float, w_hi: float, spread: float) -> void:

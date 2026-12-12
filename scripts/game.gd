@@ -113,6 +113,33 @@ func _put_in_free_slot(item: StringName) -> void:
 		hotbar_changed.emit()
 
 
+## Turns the thing in your hand into another (a bucket filling with water).
+## In survival one of a stack changes; the new thing takes the slot if the
+## stack is used up, else it goes in the next free slot.
+func swap_held(to: StringName) -> void:
+	var from := held()
+	if is_creative():
+		var existing := hotbar.find(to)
+		if existing != -1 and existing != selected_slot:
+			hotbar[existing] = &""
+		hotbar[selected_slot] = to
+		hotbar_changed.emit()
+		return
+	inventory[from] = maxi(0, count(from) - 1)
+	inventory[to] = count(to) + 1
+	if inventory[from] == 0:
+		var existing := hotbar.find(to)
+		if existing != -1 and existing != selected_slot:
+			hotbar[selected_slot] = &""
+			selected_slot = existing
+		else:
+			hotbar[selected_slot] = to
+	elif not hotbar.has(to):
+		_put_in_free_slot(to)
+	hotbar_changed.emit()
+	inventory_changed.emit()
+
+
 ## Survival spends items; creative never runs out.
 func try_spend(item: StringName, amount: int) -> bool:
 	if is_creative():

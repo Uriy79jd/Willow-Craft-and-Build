@@ -69,6 +69,9 @@ static func block_material(texture_name: String) -> StandardMaterial3D:
 const JOINT_DEPTH := {
 	"brick": 0.035, "cobblestone": 0.045, "stone_tiles": 0.022,
 	"roof_tiles": 0.035, "planks": 0.012, "concrete": 0.008,
+	"stone_bricks": 0.035, "mossy_cobblestone": 0.045, "white_tiles": 0.012,
+	"checker_tiles": 0.01, "birch_planks": 0.012, "cherry_planks": 0.012,
+	"dark_planks": 0.012, "thatch": 0.02, "smooth_stone": 0.008,
 }
 
 

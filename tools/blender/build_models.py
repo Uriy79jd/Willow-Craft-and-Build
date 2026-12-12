@@ -584,6 +584,71 @@ def door_open(m):
     m.rotate(leaf, (-0.42, 0, -0.028), -90)
 
 
+# A bed is two cells long: the foot sits in the cell you place it in (facing
+# you) and the headboard is in the cell behind. Two beds side by side join
+# into one double bed: "bed_pair_r" has its partner on its right (+X) and
+# "bed_pair_l" on its left, so the halves meet in one quilt and headboard.
+QUILT = "wool_sky"
+SHEET = "wool_white"
+PILLOW = "wool_cream"
+
+
+def _bed(m, left=-0.47, right=0.47):
+    joined_l = left < -0.49
+    joined_r = right > 0.49
+    # Where two halves meet, run each half a touch past the seam so their
+    # rounded edges tuck under each other and the double bed reads as one.
+    if joined_l:
+        left -= 0.025
+    if joined_r:
+        right += 0.025
+    w = right - left
+    cx = (left + right) * 0.5
+    # Legs, only on the outer sides (the middle of a double bed has none).
+    for x, outer in ((left + 0.05, not joined_l), (right - 0.05, not joined_r)):
+        if not outer:
+            continue
+        for z in (-0.44, 1.44):
+            m.box(WOOD_DARK, (0.08, 0.14, 0.08), (x, 0.07, z), 0.015)
+    # Frame: side rails and a foot rail, warm wood.
+    m.box(WOOD, (w, 0.16, 1.9), (cx, 0.2, 0.5), 0.012)
+    for x, outer in ((left + 0.025, not joined_l), (right - 0.025, not joined_r)):
+        if outer:
+            m.box(WOOD, (0.05, 0.2, 1.9), (x, 0.22, 0.5), 0.015)
+    m.box(WOOD, (w, 0.36, 0.06), (cx, 0.26, -0.45), 0.012)
+    m.box(WOOD_LIGHT, (w, 0.03, 0.075), (cx, 0.455, -0.45), 0.012)
+    # Headboard with a rounded top rail and three slats.
+    m.box(WOOD, (w, 0.78, 0.07), (cx, 0.47, 1.455), 0.012)
+    m.box(WOOD_LIGHT, (w, 0.06, 0.1), (cx, 0.88, 1.455), 0.02)
+    for i in range(3):
+        m.box(WOOD_DARK, (0.14, 0.4, 0.01), (cx + (i - 1) * w * 0.3, 0.56, 1.416), 0.004)
+    # Mattress and sheet, then the quilt over the foot two thirds.
+    m.box(SHEET, (w - 0.02, 0.16, 1.84), (cx, 0.36, 0.5), 0.03)
+    m.box(QUILT, (w, 0.05, 1.32), (cx, 0.455, 0.14), 0.02)
+    # The quilt hangs down over the sides and the foot a little.
+    for x, outer in ((left + 0.005, not joined_l), (right - 0.005, not joined_r)):
+        if outer:
+            m.box(QUILT, (0.03, 0.17, 1.32), (x, 0.4, 0.14), 0.012)
+    m.box(QUILT, (w, 0.17, 0.03), (cx, 0.4, -0.52), 0.012)
+    # Folded-back sheet edge.
+    m.box(SHEET, (w, 0.065, 0.14), (cx, 0.47, 0.84), 0.025)
+    # A plump pillow in the middle of this half.
+    pc = 0.0 if not (joined_l or joined_r) else (0.02 if joined_l else -0.02)
+    m.box(PILLOW, (0.58, 0.13, 0.32), (pc, 0.5, 1.18), 0.06)
+
+
+def bed(m):
+    _bed(m)
+
+
+def bed_pair_r(m):
+    _bed(m, -0.47, 0.5)
+
+
+def bed_pair_l(m):
+    _bed(m, -0.5, 0.47)
+
+
 MODELS = {
     "countertop": (countertop, True),
     "drawers": (drawers, True),
@@ -593,6 +658,9 @@ MODELS = {
     "window": (window, False),
     "door": (door, True),
     "door_open": (door_open, True),
+    "bed": (bed, True),
+    "bed_pair_r": (bed_pair_r, True),
+    "bed_pair_l": (bed_pair_l, True),
 }
 
 

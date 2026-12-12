@@ -82,11 +82,17 @@ func _run() -> void:
 	pig.queue_free()
 
 	# Grazing: tall grass gets short, then goes; grass blocks go patchy, then bald.
-	var gcell: Vector3i = world.cell_of(player.global_position) + Vector3i(5, 0, 5)
-	gcell.y = world.top_at(gcell.x, gcell.z) + 1
-	world.set_block(gcell + Vector3i.DOWN, TerrainGenerator.Block.GRASS)
-	world.break_plant(gcell)
-	world.plant(gcell, "tall_grass")
+	# (Find a dry spot: the animals above can push you near a pond.)
+	var gcell: Vector3i
+	for off in [Vector3i(5, 0, 5), Vector3i(-5, 0, 5), Vector3i(5, 0, -5), Vector3i(-5, 0, -5), Vector3i(9, 0, 0), Vector3i(0, 0, 9)]:
+		gcell = world.cell_of(player.global_position) + off
+		gcell.y = world.top_at(gcell.x, gcell.z) + 1
+		if world.water_at(gcell) > 0 or world.build.has_piece(gcell):
+			continue
+		world.set_block(gcell + Vector3i.DOWN, TerrainGenerator.Block.GRASS)
+		world.break_plant(gcell)
+		if world.plant(gcell, "tall_grass"):
+			break
 	world.graze(gcell)
 	_check(world.plant_at(gcell) == "short_grass", "an animal eating tall grass leaves short grass")
 	world.graze(gcell)
@@ -134,8 +140,19 @@ func _run() -> void:
 	for i in 5:
 		await get_tree().process_frame
 	var hit: Dictionary = main._ray_from_center()
-	_check(not hit.is_empty(), "the crosshair finds something in reach")
 	var kind: String = main._kind(hit)
+	# A tree or rock can stand right in front after the bee chase; turn until
+	# the crosshair is on plain ground.
+	for turn in 8:
+		if kind == "ground":
+			break
+		print("  (aim hit %s at %s, player at %s; turning)" % [kind, hit.get("position"), player.global_position])
+		cam.yaw += PI / 4.0
+		for i in 3:
+			await get_tree().process_frame
+		hit = main._ray_from_center()
+		kind = main._kind(hit)
+	_check(not hit.is_empty(), "the crosshair finds something in reach")
 	_check(kind == "ground", "the crosshair is on the ground (%s)" % kind)
 
 	# Dig by hand: one whole block goes, and it drops.
@@ -489,8 +506,91 @@ func _run() -> void:
 		var found_plant: Dictionary = main._plant_along(from, Vector3.DOWN, 2.0, from, 5.0)
 		_check(found_plant.get("plant", Vector3i(-1, -1, -1)) == probe, "the crosshair can aim at grass and flowers")
 
+	await _check_beds_saplings_rocks_water(world, player, game)
+
 	print("%d failed" % _fails)
 	get_tree().quit(1 if _fails > 0 else 0)
+
+
+func _check_beds_saplings_rocks_water(world: World, player: Player, game: Node) -> void:
+	var feet: Vector3i = world.cell_of(player.global_position)
+	var gx := feet.x + 3
+	var gz := feet.z + 3
+	var gy := world.top_at(gx, gz) + 1
+
+	# Beds: two cells long, and two side by side join into a double.
+	var spot := Vector3i(gx, gy + 8, gz)
+	_check(world.build.place(spot, &"bed", 0), "a bed can be placed")
+	_check(world.build.item_at(spot + BuildGrid.back_of(0)) == &"bed", "a bed fills two cells")
+	_check(world.build.bed_pair(spot) == "", "a lone bed is a single bed")
+	var spot2 := spot + BuildGrid.right_of(0)
+	world.build.place(spot2, &"bed", 0)
+	_check(world.build.bed_pair(spot) == "pair_r" and world.build.bed_pair(spot2) == "pair_l", "two beds side by side join into a double bed")
+	_check(Blocks.model_mesh(&"bed", "pair_r") != null and Blocks.model_mesh(&"bed", "pair_l") != null, "the double bed halves have models")
+	world.build.remove(spot2)
+	world.build.remove(spot)
+	_check(not world.build.has_piece(spot + BuildGrid.back_of(0)), "taking a bed away clears both cells")
+
+	# Saplings: creative puts a grown tree down at once; survival grows one.
+	# Earlier checks build and dig near the feet, so find open ground a bit away.
+	var open: Array[Vector3i] = []
+	for dx in range(6, 30, 3):
+		for dz in [-12, 12]:
+			var c := Vector3i(feet.x + dx, world.top_at(feet.x + dx, feet.z + dz) + 1, feet.z + dz)
+			if world.can_grow_tree(c) and world.water_at(c) == 0:
+				open.append(c)
+	_check(open.size() >= 2, "there is open ground for trees (%d spots)" % open.size())
+	if open.size() < 2:
+		return
+	var saved_before: int = world.save_state()["planted_trees"].size()
+	_check(world.plant_tree(open[0], "oak"), "creative: a sapling becomes a full tree at once")
+	_check(world.save_state()["planted_trees"].size() == saved_before + 1, "a planted tree is saved")
+	var sap := open[1]
+	world.break_plant(sap)
+	if world.plant(sap, "birch_sapling"):
+		_check(world.plant_at(sap) == "birch_sapling", "a birch sapling can be planted")
+		world._grow_saplings(1000.0)
+		_check(world.plant_at(sap) == "" and world.save_state()["planted_trees"].size() == saved_before + 2, "a sapling grows into a tree over time")
+	else:
+		_check(world.can_grow_tree(sap) == false, "a sapling can be planted on open ground")
+
+	# Rocks on the ground break.
+	var rock_hit := {}
+	var space := player.get_world_3d().direct_space_state
+	for c in world.get_children():
+		if not (c is TerrainChunk) or not rock_hit.is_empty():
+			continue
+		for child in c.get_children():
+			if child is StaticBody3D and child.name == "Props":
+				for shape in child.get_children():
+					if shape.get_meta(&"rock_key", "") != "":
+						var at: Vector3 = child.global_transform * (shape as CollisionShape3D).position
+						var q := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 3.0, at - Vector3.UP, 4)
+						rock_hit = space.intersect_ray(q)
+						if not rock_hit.is_empty() and world.is_rock_hit(rock_hit):
+							break
+						rock_hit = {}
+	if not rock_hit.is_empty():
+		_check(world.break_rock(rock_hit) != null, "a ground rock can be broken")
+		await get_tree().physics_frame
+		var again := space.intersect_ray(PhysicsRayQueryParameters3D.create(rock_hit["position"] + Vector3.UP * 2.0, rock_hit["position"] - Vector3.UP * 0.5, 4))
+		_check(again.is_empty() or not world.is_rock_hit(again), "a broken rock is gone")
+		_check(world.save_state()["removed_rocks"].size() > 0, "broken rocks are saved")
+	else:
+		print("  (no rock near the start to test)")
+
+	# Water bucket: pour a block of water, scoop it back up.
+	var pour := Vector3i(gx - 3, world.top_at(gx - 3, gz) + 1, gz)
+	_check(world.pour_water(pour) and world.water_at(pour) == TerrainGenerator.WATER_SOURCE, "a water bucket pours water")
+	_check(world.take_water(pour) and world.water_at(pour) == 0, "a bucket scoops water up")
+	game.set_mode(Game.Mode.SURVIVAL)
+	game.add_item(&"bucket", 1)
+	game.set_slot(0, &"bucket")
+	game.select_slot(0)
+	game.swap_held(&"water_bucket")
+	_check(game.held() == &"water_bucket" and game.count(&"bucket") == 0, "filling a bucket turns it into a water bucket")
+	game.swap_held(&"bucket")
+	_check(game.held() == &"bucket" and game.count(&"water_bucket") == 0, "pouring it out gives the empty bucket back")
 
 
 func _count_pickups(world: World) -> int:

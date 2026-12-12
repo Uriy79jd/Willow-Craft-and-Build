@@ -69,7 +69,7 @@ func _run() -> void:
 	var done := 0
 	for id: StringName in Items.ordered():
 		var info := Items.get_item(id)
-		if not (info.get("kind") in ["piece", "furniture", "axe", "pickaxe", "sword", "resource", "block", "plant"]) or info.get("tab", "") == "":
+		if not (info.get("kind") in ["piece", "furniture", "axe", "pickaxe", "sword", "resource", "block", "plant", "bucket"]) or info.get("tab", "") == "":
 			continue
 		if not wanted.is_empty() and not wanted.has(String(id)):
 			continue
@@ -92,7 +92,7 @@ func _run() -> void:
 			dir = Vector3(-0.18, 0.12, -1.0).normalized()   # tools face you, like on a label
 		elif info.get("kind") == "plant":
 			dir = Vector3(-0.3, 0.32, -1.0).normalized()
-		elif info.get("kind") in ["resource", "block"]:
+		elif info.get("kind") in ["resource", "block", "bucket"]:
 			dir = Vector3(-0.35, 0.5, -1.0).normalized()
 		cam.position = mid + dir * 6.0
 		cam.look_at(mid)

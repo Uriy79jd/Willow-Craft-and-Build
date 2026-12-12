@@ -294,6 +294,258 @@
     "M": "iron_ore",
     "S": "sticks"
    }
+  },
+  {
+   "makes": "birch_planks_block",
+   "count": 2,
+   "shapeless": [
+    "planks_block",
+    "sand"
+   ]
+  },
+  {
+   "makes": "cherry_planks_block",
+   "count": 2,
+   "shapeless": [
+    "planks_block",
+    "apples"
+   ]
+  },
+  {
+   "makes": "dark_planks_block",
+   "count": 2,
+   "shapeless": [
+    "planks_block",
+    "coal"
+   ]
+  },
+  {
+   "makes": "stone_bricks_block",
+   "count": 4,
+   "pattern": [
+    "TT",
+    "TT"
+   ],
+   "key": {
+    "T": "cobblestone_block"
+   }
+  },
+  {
+   "makes": "smooth_stone_block",
+   "count": 2,
+   "shapeless": [
+    "stone",
+    "stone"
+   ]
+  },
+  {
+   "makes": "sandstone_block",
+   "count": 2,
+   "pattern": [
+    "A",
+    "A"
+   ],
+   "key": {
+    "A": "sand"
+   }
+  },
+  {
+   "makes": "mossy_cobblestone_block",
+   "count": 1,
+   "shapeless": [
+    "cobblestone_block",
+    "leaves"
+   ]
+  },
+  {
+   "makes": "marble_block",
+   "count": 2,
+   "shapeless": [
+    "stone",
+    "sand",
+    "sand"
+   ]
+  },
+  {
+   "makes": "terracotta_block",
+   "count": 4,
+   "pattern": [
+    "SS",
+    "SS"
+   ],
+   "key": {
+    "S": "soil"
+   }
+  },
+  {
+   "makes": "white_tiles_block",
+   "count": 4,
+   "pattern": [
+    "CC",
+    "CC"
+   ],
+   "key": {
+    "C": "concrete_block"
+   }
+  },
+  {
+   "makes": "checker_tiles_block",
+   "count": 4,
+   "pattern": [
+    "CK",
+    "KC"
+   ],
+   "key": {
+    "C": "concrete_block",
+    "K": "coal"
+   }
+  },
+  {
+   "makes": "thatch_block",
+   "count": 2,
+   "pattern": [
+    "LL",
+    "LL"
+   ],
+   "key": {
+    "L": "leaves"
+   }
+  },
+  {
+   "makes": "wool_white_block",
+   "count": 1,
+   "shapeless": [
+    "wool"
+   ]
+  },
+  {
+   "makes": "wool_cream_block",
+   "count": 1,
+   "shapeless": [
+    "wool_white_block",
+    "sand"
+   ]
+  },
+  {
+   "makes": "wool_pink_block",
+   "count": 1,
+   "shapeless": [
+    "wool_white_block",
+    "pink_tulip"
+   ]
+  },
+  {
+   "makes": "wool_red_block",
+   "count": 1,
+   "shapeless": [
+    "wool_white_block",
+    "poppy"
+   ]
+  },
+  {
+   "makes": "wool_orange_block",
+   "count": 1,
+   "shapeless": [
+    "wool_white_block",
+    "orange_tulip"
+   ]
+  },
+  {
+   "makes": "wool_yellow_block",
+   "count": 1,
+   "shapeless": [
+    "wool_white_block",
+    "buttercup"
+   ]
+  },
+  {
+   "makes": "wool_lime_block",
+   "count": 1,
+   "shapeless": [
+    "wool_white_block",
+    "leaves"
+   ]
+  },
+  {
+   "makes": "wool_green_block",
+   "count": 1,
+   "shapeless": [
+    "wool_white_block",
+    "leaves",
+    "leaves"
+   ]
+  },
+  {
+   "makes": "wool_sky_block",
+   "count": 1,
+   "shapeless": [
+    "wool_white_block",
+    "cornflower"
+   ]
+  },
+  {
+   "makes": "wool_blue_block",
+   "count": 1,
+   "shapeless": [
+    "wool_white_block",
+    "cornflower",
+    "cornflower"
+   ]
+  },
+  {
+   "makes": "wool_purple_block",
+   "count": 1,
+   "shapeless": [
+    "wool_white_block",
+    "lavender"
+   ]
+  },
+  {
+   "makes": "wool_brown_block",
+   "count": 1,
+   "shapeless": [
+    "wool_white_block",
+    "soil"
+   ]
+  },
+  {
+   "makes": "wool_gray_block",
+   "count": 1,
+   "shapeless": [
+    "wool_white_block",
+    "stone"
+   ]
+  },
+  {
+   "makes": "wool_black_block",
+   "count": 1,
+   "shapeless": [
+    "wool_white_block",
+    "coal"
+   ]
+  },
+  {
+   "makes": "bed",
+   "count": 1,
+   "pattern": [
+    "WWW",
+    "PPP"
+   ],
+   "key": {
+    "W": "wool_white_block",
+    "P": "planks_block"
+   }
+  },
+  {
+   "makes": "bucket",
+   "count": 1,
+   "pattern": [
+    "I I",
+    " I "
+   ],
+   "key": {
+    "I": "iron_ore"
+   }
   }
  ]
 }

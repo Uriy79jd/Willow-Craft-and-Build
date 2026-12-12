@@ -463,7 +463,44 @@ def wool(m):
              seed=50 + i, rough=0.08, subdiv=2)
 
 
+def _pail(m):
+    """An iron pail: tapered sides, a rolled rim, two rivets and a wire handle."""
+    metal = "iron_tool"
+    # Outside and inside in one profile (radius, height), so it's hollow.
+    m.lathe(metal, (0, 0, 0), (0, 0.32, 0), [
+        (0.0, 0.0), (0.1, 0.0), (0.108, 0.006), (0.14, 0.29), (0.15, 0.3), (0.152, 0.312),
+        (0.145, 0.32), (0.136, 0.31), (0.128, 0.29), (0.098, 0.02), (0.0, 0.02)], 32)
+    # Two raised bands.
+    for y, r in ((0.08, 0.114), (0.22, 0.133)):
+        m.lathe(metal, (0, y - 0.008, 0), (0, y + 0.008, 0), [
+            (r, 0.0), (r + 0.006, 0.004), (r + 0.006, 0.012), (r, 0.016)], 32)
+    for sx in (-1.0, 1.0):
+        m.lathe(metal, (sx * 0.143, 0.27, 0), (sx * 0.16, 0.27, 0), [
+            (0.018, 0.0), (0.02, 0.006), (0.014, 0.015), (0.0, 0.017)], 12)
+    # The wire handle, arching over the top.
+    pts = []
+    for i in range(13):
+        a = math.pi * i / 12
+        pts.append((math.cos(a) * 0.155, 0.27 + math.sin(a) * 0.17, 0.0))
+    bent_stick(m, metal, pts, 0.008, 8)
+    # A wooden grip in the middle of the handle.
+    m.lathe(HANDLE, (-0.045, 0.44, 0), (0.045, 0.44, 0), [
+        (0.013, 0.0), (0.017, 0.012), (0.017, 0.078), (0.013, 0.09)], 12)
+
+
+def bucket(m):
+    _pail(m)
+
+
+def water_bucket(m):
+    _pail(m)
+    # Water filled almost to the brim, with a soft dome to catch the light.
+    m.lathe("water_fill", (0, 0.27, 0), (0, 0.285, 0), [
+        (0.0, 0.0), (0.133, 0.0), (0.134, 0.006), (0.09, 0.013), (0.0, 0.015)], 32)
+
+
 ITEMS = {f.__name__: f for f in (
+    bucket, water_bucket,
     wood_pickaxe, stone_pickaxe, iron_pickaxe, stick_axe, sturdy_axe,
     sticks, leaves, apples, wood, stone, coal, copper_ore, iron_ore, gold_ore, sand, soil,
     wood_sword, stone_sword, iron_sword, raw_beef, raw_porkchop, raw_mutton, leather, wool)}

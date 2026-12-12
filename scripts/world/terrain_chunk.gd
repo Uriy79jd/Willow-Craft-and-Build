@@ -21,6 +21,7 @@ var _ground_shape: CollisionShape3D
 var _water: MeshInstance3D
 var _props_body: StaticBody3D
 var _multimeshes: Dictionary = {}
+var _props_data: Dictionary = {}
 
 
 func _init(chunk_coord: Vector3i) -> void:
@@ -55,6 +56,7 @@ func apply(data: Dictionary, removed: Dictionary, plant_edits: Dictionary = {}) 
 		_ground.mesh = null
 		_ground_shape.disabled = true
 	apply_water(data)
+	_props_data = data["props"]
 	_build_props(data["props"], removed)
 	_build_plants(data["props"].get("plants", []), plant_edits)
 
@@ -132,7 +134,7 @@ func _build_props(props: Dictionary, removed: Dictionary) -> void:
 				})
 				_add_trunk_shape(xform, index)
 			elif kind == "rock":
-				_add_rock_shape(xform)
+				_add_rock_shape(xform, key, visible.size() - 1)
 		_set_multimesh(kind, visible)
 
 
@@ -157,13 +159,48 @@ func _add_trunk_shape(xform: Transform3D, tree_index: int) -> void:
 	_props().add_child(shape)
 
 
-func _add_rock_shape(xform: Transform3D) -> void:
+func _add_rock_shape(xform: Transform3D, key: String, mm_index: int) -> void:
 	var sphere := SphereShape3D.new()
 	sphere.radius = 0.55 * xform.basis.get_scale().x
 	var shape := CollisionShape3D.new()
 	shape.shape = sphere
 	shape.position = xform.origin
+	shape.set_meta(&"rock_key", key)
+	shape.set_meta(&"rock_index", mm_index)
 	_props().add_child(shape)
+
+
+## A tree planted by the player (grown from a sapling), added right away.
+func add_prop(kind: String, xform: Transform3D, removed: Dictionary) -> void:
+	if not _props_data.has(kind):
+		_props_data[kind] = []
+	_props_data[kind].append(xform)
+	_build_props(_props_data, removed)
+
+
+## The key of the ground rock a ray hit ("" if it wasn't a rock).
+func rock_key_from_hit(shape_index: int) -> String:
+	if shape_index < 0 or _props_body == null:
+		return ""
+	var owner_id := _props_body.shape_find_owner(shape_index)
+	var node := _props_body.shape_owner_get_owner(owner_id) as Node
+	if node == null or not node.has_meta(&"rock_key"):
+		return ""
+	return node.get_meta(&"rock_key")
+
+
+## Takes a broken rock away: hides it and its collision. Returns where it sat.
+func remove_rock(key: String) -> Vector3:
+	var at := global_position
+	for child in _props_body.get_children():
+		if child.get_meta(&"rock_key", "") == key:
+			var shape := child as CollisionShape3D
+			at = global_transform * shape.position
+			shape.disabled = true
+			shape.set_meta(&"rock_key", "")
+			var mm: MultiMesh = (_multimeshes["rock"] as MultiMeshInstance3D).multimesh
+			mm.set_instance_transform(int(shape.get_meta(&"rock_index")), Transform3D(Basis().scaled(Vector3.ONE * 0.001), Vector3(0, -50, 0)))
+	return at
 
 
 func _set_multimesh(kind: String, transforms: Array[Transform3D]) -> void:

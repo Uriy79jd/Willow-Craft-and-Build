@@ -21,23 +21,45 @@ func has_piece(cell: Vector3i) -> bool:
 	return cells.has(cell)
 
 
-func can_place(cell: Vector3i, item_id: StringName) -> bool:
-	for i in Blocks.height(Items.get_item(item_id)):
-		if cells.has(cell + Vector3i(0, i, 0)):
+func can_place(cell: Vector3i, item_id: StringName, rot := 0) -> bool:
+	for c in footprint(cell, item_id, rot):
+		if cells.has(c):
 			return false
 	return true
+
+
+## The way a piece's back points: a bed's head lies one cell this way.
+static func back_of(rot: int) -> Vector3i:
+	return [Vector3i(0, 0, 1), Vector3i(1, 0, 0), Vector3i(0, 0, -1), Vector3i(-1, 0, 0)][posmod(rot, 4)]
+
+
+## Its right-hand side (+X in its own space).
+static func right_of(rot: int) -> Vector3i:
+	return [Vector3i(1, 0, 0), Vector3i(0, 0, -1), Vector3i(-1, 0, 0), Vector3i(0, 0, 1)][posmod(rot, 4)]
+
+
+## Every cell a piece fills: tall things go up, long things (a bed) go back.
+static func footprint(cell: Vector3i, item_id: StringName, rot := 0) -> Array[Vector3i]:
+	var item := Items.get_item(item_id)
+	var out: Array[Vector3i] = []
+	for k in Blocks.length(item):
+		for i in Blocks.height(item):
+			out.append(cell + back_of(rot) * k + Vector3i(0, i, 0))
+	return out
 
 
 ## top: a slab sitting in the upper half of its cell, or stairs upside down,
 ## like placing them against the top half of a side or under a ceiling.
 func place(cell: Vector3i, item_id: StringName, rot: int, top := false) -> bool:
-	if not can_place(cell, item_id):
+	if not can_place(cell, item_id, rot):
 		return false
+	for c in footprint(cell, item_id, rot):
+		cells[c] = { "part_of": cell }
 	cells[cell] = { "item": item_id, "rot": posmod(rot, 4) }
 	if top and can_flip(item_id):
 		cells[cell]["top"] = true
-	for i in range(1, Blocks.height(Items.get_item(item_id))):
-		cells[cell + Vector3i(0, i, 0)] = { "part_of": cell }
+	for c in footprint(cell, item_id, rot):
+		_mark_dirty(c)
 	_mark_dirty(cell)
 	return true
 
@@ -71,9 +93,9 @@ func remove(cell: Vector3i) -> StringName:
 		return &""
 	var base: Vector3i = cells[cell].get("part_of", cell)
 	var info: Dictionary = cells[base]
-	for i in Blocks.height(Items.get_item(info["item"])):
-		cells.erase(base + Vector3i(0, i, 0))
-	_mark_dirty(base)
+	for c in footprint(base, info["item"], info.get("rot", 0)):
+		cells.erase(c)
+		_mark_dirty(c)
 	return info["item"]
 
 
@@ -181,6 +203,25 @@ static func _is_stairs(info: Dictionary) -> bool:
 	return info.has("item") and Items.get_item(info["item"]).get("piece", "") == "stairs"
 
 
+## Beds side by side, facing the same way, pair off into double beds from
+## the left: "pair_r" is the left half (partner on its right), "pair_l" the
+## right half, "" a single bed.
+func bed_pair(cell: Vector3i) -> String:
+	var info: Dictionary = cells[cell]
+	var right := right_of(info["rot"])
+	var mate := func(c: Vector3i) -> bool:
+		var other: Dictionary = cells.get(c, {})
+		return other.get("item", &"") == info["item"] and other.get("rot", -1) == info["rot"]
+	var on_left := 0
+	var c := cell - right
+	while mate.call(c) and on_left < 64:
+		on_left += 1
+		c -= right
+	if on_left % 2 == 1:
+		return "pair_l"
+	return "pair_r" if mate.call(cell + right) else ""
+
+
 ## Stairs join up at corners the Minecraft way: a stair whose back meets the
 ## side of another stair turns into an outside corner (one raised quarter),
 ## and one whose front meets the side of another turns into an inside corner
@@ -256,6 +297,8 @@ func _rebuild(region: Vector2i) -> void:
 			var corner := stair_shape(cell)
 			variant = corner[0]
 			rot = corner[1]
+		if Blocks.pairs_up(info["item"]):
+			variant = bed_pair(cell)
 		var xform := cell_transform(cell, rot, info.get("top", false))
 		var joined := 0
 		if Blocks.is_full_block(info["item"]):

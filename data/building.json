@@ -1,1050 +1,1342 @@
 {
-	"_about": "Everything you can build. Read by the game (scripts/world/blocks.gd) and by tools/make_icons.py. Boxes are [size, centre] or [size, centre, material] in a 1 m cell whose floor centre is the origin; -Z is the front and faces the player when placed. Material keys: a material id below, or paint:#rrggbb for a plain colour. In a piece, \"$frame\" means the piece's own material (a cream frame for glass) and \"$glass\" means its glass (clear for other materials).",
-	"materials": {
-		"planks": {
-			"name": "Planks",
-			"texture": "planks",
-			"cost": {
-				"wood": 1
-			}
-		},
-		"cobblestone": {
-			"name": "Cobblestone",
-			"texture": "cobblestone",
-			"cost": {
-				"stone": 1
-			}
-		},
-		"brick": {
-			"name": "Brick",
-			"texture": "brick",
-			"cost": {
-				"stone": 1
-			}
-		},
-		"concrete": {
-			"name": "Concrete",
-			"texture": "concrete",
-			"cost": {
-				"stone": 1
-			}
-		},
-		"stone_tiles": {
-			"name": "Stone tiles",
-			"texture": "stone_tiles",
-			"cost": {
-				"stone": 1
-			}
-		},
-		"roof_tiles": {
-			"name": "Roof tiles",
-			"texture": "roof_tiles",
-			"cost": {
-				"stone": 1
-			}
-		},
-		"drywall": {
-			"name": "Drywall",
-			"texture": "drywall",
-			"cost": {
-				"stone": 1
-			}
-		},
-		"glass_clear": {
-			"name": "Clear glass",
-			"cost": {
-				"sand": 1
-			},
-			"glass": [
-				0.86,
-				0.95,
-				1.0,
-				0.22
-			],
-			"pieces": [
-				"block",
-				"pane",
-				"window"
-			]
-		},
-		"glass_sky": {
-			"name": "Sky glass",
-			"cost": {
-				"sand": 1
-			},
-			"glass": [
-				0.5,
-				0.74,
-				0.95,
-				0.38
-			],
-			"pieces": [
-				"block",
-				"pane",
-				"window"
-			]
-		},
-		"glass_mint": {
-			"name": "Mint glass",
-			"cost": {
-				"sand": 1
-			},
-			"glass": [
-				0.55,
-				0.88,
-				0.68,
-				0.38
-			],
-			"pieces": [
-				"block",
-				"pane",
-				"window"
-			]
-		},
-		"glass_amber": {
-			"name": "Amber glass",
-			"cost": {
-				"sand": 1
-			},
-			"glass": [
-				0.98,
-				0.72,
-				0.32,
-				0.4
-			],
-			"pieces": [
-				"block",
-				"pane",
-				"window"
-			]
-		},
-		"glass_rose": {
-			"name": "Rose glass",
-			"cost": {
-				"sand": 1
-			},
-			"glass": [
-				0.96,
-				0.58,
-				0.66,
-				0.38
-			],
-			"pieces": [
-				"block",
-				"pane",
-				"window"
-			]
-		},
-		"glass_smoke": {
-			"name": "Smoky glass",
-			"cost": {
-				"sand": 1
-			},
-			"glass": [
-				0.36,
-				0.36,
-				0.4,
-				0.5
-			],
-			"pieces": [
-				"block",
-				"pane",
-				"window"
-			]
-		}
-	},
-	"default_pieces": [
-		"block",
-		"slab",
-		"wall",
-		"stairs",
-		"pillar",
-		"window"
-	],
-	"pieces": {
-		"block": {
-			"name": "Block",
-			"boxes": [
-				[
-					[
-						1,
-						1,
-						1
-					],
-					[
-						0,
-						0.5,
-						0
-					]
-				]
-			]
-		},
-		"slab": {
-			"name": "Slab",
-			"boxes": [
-				[
-					[
-						1,
-						0.5,
-						1
-					],
-					[
-						0,
-						0.25,
-						0
-					]
-				]
-			]
-		},
-		"wall": {
-			"name": "Wall",
-			"boxes": [
-				[
-					[
-						1,
-						1,
-						0.25
-					],
-					[
-						0,
-						0.5,
-						0
-					]
-				]
-			]
-		},
-		"stairs": {
-			"name": "Stairs",
-			"boxes": [
-				[
-					[
-						1,
-						0.5,
-						1
-					],
-					[
-						0,
-						0.25,
-						0
-					]
-				],
-				[
-					[
-						1,
-						0.5,
-						0.5
-					],
-					[
-						0,
-						0.75,
-						0.25
-					]
-				]
-			]
-		},
-		"pillar": {
-			"name": "Pillar",
-			"boxes": [
-				[
-					[
-						0.4,
-						1,
-						0.4
-					],
-					[
-						0,
-						0.5,
-						0
-					]
-				]
-			]
-		},
-		"window": {
-			"name": "Window",
-			"boxes": [
-				[
-					[
-						1,
-						0.12,
-						0.25
-					],
-					[
-						0,
-						0.06,
-						0
-					],
-					"$frame"
-				],
-				[
-					[
-						1,
-						0.12,
-						0.25
-					],
-					[
-						0,
-						0.94,
-						0
-					],
-					"$frame"
-				],
-				[
-					[
-						0.12,
-						0.76,
-						0.25
-					],
-					[
-						-0.44,
-						0.5,
-						0
-					],
-					"$frame"
-				],
-				[
-					[
-						0.12,
-						0.76,
-						0.25
-					],
-					[
-						0.44,
-						0.5,
-						0
-					],
-					"$frame"
-				],
-				[
-					[
-						0.06,
-						0.76,
-						0.18
-					],
-					[
-						0,
-						0.5,
-						0
-					],
-					"$frame"
-				],
-				[
-					[
-						0.76,
-						0.76,
-						0.04
-					],
-					[
-						0,
-						0.5,
-						0
-					],
-					"$glass"
-				]
-			]
-		},
-		"pane": {
-			"name": "Pane",
-			"boxes": [
-				[
-					[
-						1,
-						1,
-						0.08
-					],
-					[
-						0,
-						0.5,
-						0
-					]
-				]
-			]
-		},
-		"stairs_outer": {
-			"name": "Stairs corner",
-			"shape_only": true,
-			"boxes": [
-				[
-					[
-						1,
-						0.5,
-						1
-					],
-					[
-						0,
-						0.25,
-						0
-					]
-				],
-				[
-					[
-						0.5,
-						0.5,
-						0.5
-					],
-					[
-						0.25,
-						0.75,
-						0.25
-					]
-				]
-			]
-		},
-		"stairs_inner": {
-			"name": "Stairs corner",
-			"shape_only": true,
-			"boxes": [
-				[
-					[
-						1,
-						0.5,
-						1
-					],
-					[
-						0,
-						0.25,
-						0
-					]
-				],
-				[
-					[
-						1,
-						0.5,
-						0.5
-					],
-					[
-						0,
-						0.75,
-						0.25
-					]
-				],
-				[
-					[
-						0.5,
-						0.5,
-						0.5
-					],
-					[
-						0.25,
-						0.75,
-						-0.25
-					]
-				]
-			]
-		}
-	},
-	"furniture": {
-		"crafting_table": {
-			"name": "Crafting table",
-			"cost": {
-				"wood": 4
-			},
-			"parts": [
-				[
-					[
-						0.96,
-						0.9,
-						0.96
-					],
-					[
-						0,
-						0.45,
-						0
-					],
-					"planks"
-				]
-			],
-			"model": "crafting_table"
-		},
-		"stove": {
-			"name": "Stove",
-			"cost": {
-				"iron_ore": 2,
-				"stone": 2
-			},
-			"parts": [
-				[
-					[
-						0.92,
-						0.86,
-						0.86
-					],
-					[
-						0,
-						0.43,
-						0.04
-					],
-					"paint:#eee9df"
-				],
-				[
-					[
-						0.92,
-						0.05,
-						0.86
-					],
-					[
-						0,
-						0.885,
-						0.04
-					],
-					"paint:#2e2e31"
-				],
-				[
-					[
-						0.26,
-						0.015,
-						0.26
-					],
-					[
-						-0.2,
-						0.92,
-						-0.14
-					],
-					"paint:#151517"
-				],
-				[
-					[
-						0.26,
-						0.015,
-						0.26
-					],
-					[
-						0.2,
-						0.92,
-						-0.14
-					],
-					"paint:#151517"
-				],
-				[
-					[
-						0.26,
-						0.015,
-						0.26
-					],
-					[
-						-0.2,
-						0.92,
-						0.22
-					],
-					"paint:#151517"
-				],
-				[
-					[
-						0.26,
-						0.015,
-						0.26
-					],
-					[
-						0.2,
-						0.92,
-						0.22
-					],
-					"paint:#151517"
-				],
-				[
-					[
-						0.92,
-						0.16,
-						0.08
-					],
-					[
-						0,
-						0.98,
-						0.43
-					],
-					"paint:#eee9df"
-				],
-				[
-					[
-						0.66,
-						0.4,
-						0.02
-					],
-					[
-						0,
-						0.4,
-						-0.4
-					],
-					"paint:#2b2a2e"
-				],
-				[
-					[
-						0.6,
-						0.035,
-						0.05
-					],
-					[
-						0,
-						0.66,
-						-0.43
-					],
-					"paint:#b8bcc2"
-				],
-				[
-					[
-						0.06,
-						0.06,
-						0.04
-					],
-					[
-						-0.3,
-						0.8,
-						-0.41
-					],
-					"paint:#3c3c40"
-				],
-				[
-					[
-						0.06,
-						0.06,
-						0.04
-					],
-					[
-						-0.15,
-						0.8,
-						-0.41
-					],
-					"paint:#3c3c40"
-				],
-				[
-					[
-						0.06,
-						0.06,
-						0.04
-					],
-					[
-						0.15,
-						0.8,
-						-0.41
-					],
-					"paint:#3c3c40"
-				],
-				[
-					[
-						0.06,
-						0.06,
-						0.04
-					],
-					[
-						0.3,
-						0.8,
-						-0.41
-					],
-					"paint:#3c3c40"
-				]
-			],
-			"model": "stove"
-		},
-		"fridge": {
-			"name": "Fridge",
-			"cost": {
-				"iron_ore": 3,
-				"stone": 1
-			},
-			"height": 2,
-			"parts": [
-				[
-					[
-						0.9,
-						1.9,
-						0.82
-					],
-					[
-						0,
-						0.95,
-						0.05
-					],
-					"paint:#f2f0ea"
-				],
-				[
-					[
-						0.9,
-						0.02,
-						0.02
-					],
-					[
-						0,
-						1.24,
-						-0.37
-					],
-					"paint:#c9c6bf"
-				],
-				[
-					[
-						0.04,
-						0.5,
-						0.05
-					],
-					[
-						0.36,
-						1.55,
-						-0.4
-					],
-					"paint:#b8bcc2"
-				],
-				[
-					[
-						0.04,
-						0.4,
-						0.05
-					],
-					[
-						0.36,
-						0.95,
-						-0.4
-					],
-					"paint:#b8bcc2"
-				],
-				[
-					[
-						0.86,
-						0.06,
-						0.8
-					],
-					[
-						0,
-						0.03,
-						0.05
-					],
-					"paint:#3a3a3c"
-				]
-			],
-			"model": "fridge"
-		},
-		"countertop": {
-			"name": "Countertop",
-			"cost": {
-				"stone": 1,
-				"wood": 1
-			},
-			"parts": [
-				[
-					[
-						1,
-						0.86,
-						0.9
-					],
-					[
-						0,
-						0.43,
-						0.05
-					],
-					"planks"
-				],
-				[
-					[
-						1,
-						0.06,
-						1
-					],
-					[
-						0,
-						0.89,
-						0
-					],
-					"stone_tiles"
-				],
-				[
-					[
-						0.44,
-						0.62,
-						0.03
-					],
-					[
-						-0.235,
-						0.44,
-						-0.41
-					],
-					"paint:#e6dccb"
-				],
-				[
-					[
-						0.44,
-						0.62,
-						0.03
-					],
-					[
-						0.235,
-						0.44,
-						-0.41
-					],
-					"paint:#e6dccb"
-				],
-				[
-					[
-						0.03,
-						0.16,
-						0.04
-					],
-					[
-						-0.06,
-						0.6,
-						-0.44
-					],
-					"paint:#b8bcc2"
-				],
-				[
-					[
-						0.03,
-						0.16,
-						0.04
-					],
-					[
-						0.06,
-						0.6,
-						-0.44
-					],
-					"paint:#b8bcc2"
-				],
-				[
-					[
-						1,
-						0.08,
-						0.86
-					],
-					[
-						0,
-						0.04,
-						0.07
-					],
-					"paint:#5a4535"
-				]
-			],
-			"model": "countertop"
-		},
-		"drawers": {
-			"name": "Drawers",
-			"cost": {
-				"wood": 2
-			},
-			"parts": [
-				[
-					[
-						0.96,
-						0.92,
-						0.6
-					],
-					[
-						0,
-						0.48,
-						0.15
-					],
-					"planks"
-				],
-				[
-					[
-						0.98,
-						0.04,
-						0.64
-					],
-					[
-						0,
-						0.96,
-						0.15
-					],
-					"planks"
-				],
-				[
-					[
-						0.86,
-						0.24,
-						0.03
-					],
-					[
-						0,
-						0.78,
-						-0.165
-					],
-					"paint:#c99d6c"
-				],
-				[
-					[
-						0.86,
-						0.24,
-						0.03
-					],
-					[
-						0,
-						0.5,
-						-0.165
-					],
-					"paint:#c99d6c"
-				],
-				[
-					[
-						0.86,
-						0.24,
-						0.03
-					],
-					[
-						0,
-						0.22,
-						-0.165
-					],
-					"paint:#c99d6c"
-				],
-				[
-					[
-						0.2,
-						0.035,
-						0.04
-					],
-					[
-						0,
-						0.8,
-						-0.19
-					],
-					"paint:#8a6a4a"
-				],
-				[
-					[
-						0.2,
-						0.035,
-						0.04
-					],
-					[
-						0,
-						0.52,
-						-0.19
-					],
-					"paint:#8a6a4a"
-				],
-				[
-					[
-						0.2,
-						0.035,
-						0.04
-					],
-					[
-						0,
-						0.24,
-						-0.19
-					],
-					"paint:#8a6a4a"
-				]
-			],
-			"model": "drawers"
-		},
-		"door": {
-			"name": "Door",
-			"height": 2,
-			"model": "door",
-			"opens": "door_open",
-			"parts": [
-				[
-					[
-						0.08,
-						1.98,
-						0.25
-					],
-					[
-						-0.46,
-						0.99,
-						0
-					],
-					"paint:#efe8dc"
-				],
-				[
-					[
-						0.08,
-						1.98,
-						0.25
-					],
-					[
-						0.46,
-						0.99,
-						0
-					],
-					"paint:#efe8dc"
-				],
-				[
-					[
-						1.0,
-						0.1,
-						0.25
-					],
-					[
-						0,
-						1.95,
-						0
-					],
-					"paint:#efe8dc"
-				],
-				[
-					[
-						0.84,
-						1.92,
-						0.055
-					],
-					[
-						0,
-						0.98,
-						0
-					],
-					"$door"
-				]
-			]
-		},
-		"door_open": {
-			"name": "Door",
-			"height": 2,
-			"model": "door_open",
-			"hidden": true,
-			"drops": "door",
-			"opens": "door",
-			"parts": [
-				[
-					[
-						0.08,
-						1.98,
-						0.25
-					],
-					[
-						-0.46,
-						0.99,
-						0
-					],
-					"paint:#efe8dc"
-				],
-				[
-					[
-						0.08,
-						1.98,
-						0.25
-					],
-					[
-						0.46,
-						0.99,
-						0
-					],
-					"paint:#efe8dc"
-				],
-				[
-					[
-						1.0,
-						0.1,
-						0.25
-					],
-					[
-						0,
-						1.95,
-						0
-					],
-					"paint:#efe8dc"
-				],
-				[
-					[
-						0.055,
-						1.92,
-						0.84
-					],
-					[
-						-0.392,
-						0.98,
-						0.392
-					],
-					"$door"
-				]
-			]
-		}
-	}
+ "_about": "Everything you can build. Read by the game (scripts/world/blocks.gd) and by tools/make_icons.py. Boxes are [size, centre] or [size, centre, material] in a 1 m cell whose floor centre is the origin; -Z is the front and faces the player when placed. Material keys: a material id below, or paint:#rrggbb for a plain colour. In a piece, \"$frame\" means the piece's own material (a cream frame for glass) and \"$glass\" means its glass (clear for other materials).",
+ "materials": {
+  "planks": {
+   "name": "Planks",
+   "texture": "planks",
+   "cost": {
+    "wood": 1
+   }
+  },
+  "cobblestone": {
+   "name": "Cobblestone",
+   "texture": "cobblestone",
+   "cost": {
+    "stone": 1
+   }
+  },
+  "brick": {
+   "name": "Brick",
+   "texture": "brick",
+   "cost": {
+    "stone": 1
+   }
+  },
+  "concrete": {
+   "name": "Concrete",
+   "texture": "concrete",
+   "cost": {
+    "stone": 1
+   }
+  },
+  "stone_tiles": {
+   "name": "Stone tiles",
+   "texture": "stone_tiles",
+   "cost": {
+    "stone": 1
+   }
+  },
+  "roof_tiles": {
+   "name": "Roof tiles",
+   "texture": "roof_tiles",
+   "cost": {
+    "stone": 1
+   }
+  },
+  "drywall": {
+   "name": "Drywall",
+   "texture": "drywall",
+   "cost": {
+    "stone": 1
+   }
+  },
+  "birch_planks": {
+   "name": "Birch planks",
+   "texture": "birch_planks",
+   "cost": {
+    "wood": 1
+   }
+  },
+  "cherry_planks": {
+   "name": "Cherry planks",
+   "texture": "cherry_planks",
+   "cost": {
+    "wood": 1
+   }
+  },
+  "dark_planks": {
+   "name": "Dark planks",
+   "texture": "dark_planks",
+   "cost": {
+    "wood": 1
+   }
+  },
+  "stone_bricks": {
+   "name": "Stone bricks",
+   "texture": "stone_bricks",
+   "cost": {
+    "stone": 1
+   }
+  },
+  "smooth_stone": {
+   "name": "Smooth stone",
+   "texture": "smooth_stone",
+   "cost": {
+    "stone": 1
+   }
+  },
+  "sandstone": {
+   "name": "Sandstone",
+   "texture": "sandstone",
+   "cost": {
+    "sand": 1
+   }
+  },
+  "mossy_cobblestone": {
+   "name": "Mossy cobblestone",
+   "texture": "mossy_cobblestone",
+   "cost": {
+    "stone": 1
+   }
+  },
+  "marble": {
+   "name": "Marble",
+   "texture": "marble",
+   "cost": {
+    "stone": 1
+   }
+  },
+  "terracotta": {
+   "name": "Terracotta",
+   "texture": "terracotta",
+   "cost": {
+    "soil": 1
+   }
+  },
+  "white_tiles": {
+   "name": "White tiles",
+   "texture": "white_tiles",
+   "cost": {
+    "stone": 1
+   },
+   "pieces": [
+    "block",
+    "slab",
+    "stairs",
+    "wall"
+   ]
+  },
+  "checker_tiles": {
+   "name": "Checker tiles",
+   "texture": "checker_tiles",
+   "cost": {
+    "stone": 1
+   },
+   "pieces": [
+    "block",
+    "slab",
+    "stairs"
+   ]
+  },
+  "thatch": {
+   "name": "Thatch",
+   "texture": "thatch",
+   "cost": {
+    "leaves": 1
+   },
+   "pieces": [
+    "block",
+    "slab",
+    "stairs"
+   ]
+  },
+  "wool_white": {
+   "name": "White wool",
+   "texture": "wool_white",
+   "cost": {
+    "wool": 1
+   },
+   "pieces": [
+    "block",
+    "slab",
+    "stairs"
+   ]
+  },
+  "wool_cream": {
+   "name": "Cream wool",
+   "texture": "wool_cream",
+   "cost": {
+    "wool": 1
+   },
+   "pieces": [
+    "block",
+    "slab",
+    "stairs"
+   ]
+  },
+  "wool_pink": {
+   "name": "Pink wool",
+   "texture": "wool_pink",
+   "cost": {
+    "wool": 1
+   },
+   "pieces": [
+    "block",
+    "slab",
+    "stairs"
+   ]
+  },
+  "wool_red": {
+   "name": "Red wool",
+   "texture": "wool_red",
+   "cost": {
+    "wool": 1
+   },
+   "pieces": [
+    "block",
+    "slab",
+    "stairs"
+   ]
+  },
+  "wool_orange": {
+   "name": "Orange wool",
+   "texture": "wool_orange",
+   "cost": {
+    "wool": 1
+   },
+   "pieces": [
+    "block",
+    "slab",
+    "stairs"
+   ]
+  },
+  "wool_yellow": {
+   "name": "Yellow wool",
+   "texture": "wool_yellow",
+   "cost": {
+    "wool": 1
+   },
+   "pieces": [
+    "block",
+    "slab",
+    "stairs"
+   ]
+  },
+  "wool_lime": {
+   "name": "Lime wool",
+   "texture": "wool_lime",
+   "cost": {
+    "wool": 1
+   },
+   "pieces": [
+    "block",
+    "slab",
+    "stairs"
+   ]
+  },
+  "wool_green": {
+   "name": "Green wool",
+   "texture": "wool_green",
+   "cost": {
+    "wool": 1
+   },
+   "pieces": [
+    "block",
+    "slab",
+    "stairs"
+   ]
+  },
+  "wool_sky": {
+   "name": "Sky blue wool",
+   "texture": "wool_sky",
+   "cost": {
+    "wool": 1
+   },
+   "pieces": [
+    "block",
+    "slab",
+    "stairs"
+   ]
+  },
+  "wool_blue": {
+   "name": "Blue wool",
+   "texture": "wool_blue",
+   "cost": {
+    "wool": 1
+   },
+   "pieces": [
+    "block",
+    "slab",
+    "stairs"
+   ]
+  },
+  "wool_purple": {
+   "name": "Purple wool",
+   "texture": "wool_purple",
+   "cost": {
+    "wool": 1
+   },
+   "pieces": [
+    "block",
+    "slab",
+    "stairs"
+   ]
+  },
+  "wool_brown": {
+   "name": "Brown wool",
+   "texture": "wool_brown",
+   "cost": {
+    "wool": 1
+   },
+   "pieces": [
+    "block",
+    "slab",
+    "stairs"
+   ]
+  },
+  "wool_gray": {
+   "name": "Gray wool",
+   "texture": "wool_gray",
+   "cost": {
+    "wool": 1
+   },
+   "pieces": [
+    "block",
+    "slab",
+    "stairs"
+   ]
+  },
+  "wool_black": {
+   "name": "Black wool",
+   "texture": "wool_black",
+   "cost": {
+    "wool": 1
+   },
+   "pieces": [
+    "block",
+    "slab",
+    "stairs"
+   ]
+  },
+  "glass_clear": {
+   "name": "Clear glass",
+   "cost": {
+    "sand": 1
+   },
+   "glass": [
+    0.86,
+    0.95,
+    1.0,
+    0.22
+   ],
+   "pieces": [
+    "block",
+    "pane",
+    "window"
+   ]
+  },
+  "glass_sky": {
+   "name": "Sky glass",
+   "cost": {
+    "sand": 1
+   },
+   "glass": [
+    0.5,
+    0.74,
+    0.95,
+    0.38
+   ],
+   "pieces": [
+    "block",
+    "pane",
+    "window"
+   ]
+  },
+  "glass_mint": {
+   "name": "Mint glass",
+   "cost": {
+    "sand": 1
+   },
+   "glass": [
+    0.55,
+    0.88,
+    0.68,
+    0.38
+   ],
+   "pieces": [
+    "block",
+    "pane",
+    "window"
+   ]
+  },
+  "glass_amber": {
+   "name": "Amber glass",
+   "cost": {
+    "sand": 1
+   },
+   "glass": [
+    0.98,
+    0.72,
+    0.32,
+    0.4
+   ],
+   "pieces": [
+    "block",
+    "pane",
+    "window"
+   ]
+  },
+  "glass_rose": {
+   "name": "Rose glass",
+   "cost": {
+    "sand": 1
+   },
+   "glass": [
+    0.96,
+    0.58,
+    0.66,
+    0.38
+   ],
+   "pieces": [
+    "block",
+    "pane",
+    "window"
+   ]
+  },
+  "glass_smoke": {
+   "name": "Smoky glass",
+   "cost": {
+    "sand": 1
+   },
+   "glass": [
+    0.36,
+    0.36,
+    0.4,
+    0.5
+   ],
+   "pieces": [
+    "block",
+    "pane",
+    "window"
+   ]
+  }
+ },
+ "default_pieces": [
+  "block",
+  "slab",
+  "wall",
+  "stairs",
+  "pillar",
+  "window"
+ ],
+ "pieces": {
+  "block": {
+   "name": "Block",
+   "boxes": [
+    [
+     [
+      1,
+      1,
+      1
+     ],
+     [
+      0,
+      0.5,
+      0
+     ]
+    ]
+   ]
+  },
+  "slab": {
+   "name": "Slab",
+   "boxes": [
+    [
+     [
+      1,
+      0.5,
+      1
+     ],
+     [
+      0,
+      0.25,
+      0
+     ]
+    ]
+   ]
+  },
+  "wall": {
+   "name": "Wall",
+   "boxes": [
+    [
+     [
+      1,
+      1,
+      0.25
+     ],
+     [
+      0,
+      0.5,
+      0
+     ]
+    ]
+   ]
+  },
+  "stairs": {
+   "name": "Stairs",
+   "boxes": [
+    [
+     [
+      1,
+      0.5,
+      1
+     ],
+     [
+      0,
+      0.25,
+      0
+     ]
+    ],
+    [
+     [
+      1,
+      0.5,
+      0.5
+     ],
+     [
+      0,
+      0.75,
+      0.25
+     ]
+    ]
+   ]
+  },
+  "pillar": {
+   "name": "Pillar",
+   "boxes": [
+    [
+     [
+      0.4,
+      1,
+      0.4
+     ],
+     [
+      0,
+      0.5,
+      0
+     ]
+    ]
+   ]
+  },
+  "window": {
+   "name": "Window",
+   "boxes": [
+    [
+     [
+      1,
+      0.12,
+      0.25
+     ],
+     [
+      0,
+      0.06,
+      0
+     ],
+     "$frame"
+    ],
+    [
+     [
+      1,
+      0.12,
+      0.25
+     ],
+     [
+      0,
+      0.94,
+      0
+     ],
+     "$frame"
+    ],
+    [
+     [
+      0.12,
+      0.76,
+      0.25
+     ],
+     [
+      -0.44,
+      0.5,
+      0
+     ],
+     "$frame"
+    ],
+    [
+     [
+      0.12,
+      0.76,
+      0.25
+     ],
+     [
+      0.44,
+      0.5,
+      0
+     ],
+     "$frame"
+    ],
+    [
+     [
+      0.06,
+      0.76,
+      0.18
+     ],
+     [
+      0,
+      0.5,
+      0
+     ],
+     "$frame"
+    ],
+    [
+     [
+      0.76,
+      0.76,
+      0.04
+     ],
+     [
+      0,
+      0.5,
+      0
+     ],
+     "$glass"
+    ]
+   ]
+  },
+  "pane": {
+   "name": "Pane",
+   "boxes": [
+    [
+     [
+      1,
+      1,
+      0.08
+     ],
+     [
+      0,
+      0.5,
+      0
+     ]
+    ]
+   ]
+  },
+  "stairs_outer": {
+   "name": "Stairs corner",
+   "shape_only": true,
+   "boxes": [
+    [
+     [
+      1,
+      0.5,
+      1
+     ],
+     [
+      0,
+      0.25,
+      0
+     ]
+    ],
+    [
+     [
+      0.5,
+      0.5,
+      0.5
+     ],
+     [
+      0.25,
+      0.75,
+      0.25
+     ]
+    ]
+   ]
+  },
+  "stairs_inner": {
+   "name": "Stairs corner",
+   "shape_only": true,
+   "boxes": [
+    [
+     [
+      1,
+      0.5,
+      1
+     ],
+     [
+      0,
+      0.25,
+      0
+     ]
+    ],
+    [
+     [
+      1,
+      0.5,
+      0.5
+     ],
+     [
+      0,
+      0.75,
+      0.25
+     ]
+    ],
+    [
+     [
+      0.5,
+      0.5,
+      0.5
+     ],
+     [
+      0.25,
+      0.75,
+      -0.25
+     ]
+    ]
+   ]
+  }
+ },
+ "furniture": {
+  "crafting_table": {
+   "name": "Crafting table",
+   "cost": {
+    "wood": 4
+   },
+   "parts": [
+    [
+     [
+      0.96,
+      0.9,
+      0.96
+     ],
+     [
+      0,
+      0.45,
+      0
+     ],
+     "planks"
+    ]
+   ],
+   "model": "crafting_table"
+  },
+  "stove": {
+   "name": "Stove",
+   "cost": {
+    "iron_ore": 2,
+    "stone": 2
+   },
+   "parts": [
+    [
+     [
+      0.92,
+      0.86,
+      0.86
+     ],
+     [
+      0,
+      0.43,
+      0.04
+     ],
+     "paint:#eee9df"
+    ],
+    [
+     [
+      0.92,
+      0.05,
+      0.86
+     ],
+     [
+      0,
+      0.885,
+      0.04
+     ],
+     "paint:#2e2e31"
+    ],
+    [
+     [
+      0.26,
+      0.015,
+      0.26
+     ],
+     [
+      -0.2,
+      0.92,
+      -0.14
+     ],
+     "paint:#151517"
+    ],
+    [
+     [
+      0.26,
+      0.015,
+      0.26
+     ],
+     [
+      0.2,
+      0.92,
+      -0.14
+     ],
+     "paint:#151517"
+    ],
+    [
+     [
+      0.26,
+      0.015,
+      0.26
+     ],
+     [
+      -0.2,
+      0.92,
+      0.22
+     ],
+     "paint:#151517"
+    ],
+    [
+     [
+      0.26,
+      0.015,
+      0.26
+     ],
+     [
+      0.2,
+      0.92,
+      0.22
+     ],
+     "paint:#151517"
+    ],
+    [
+     [
+      0.92,
+      0.16,
+      0.08
+     ],
+     [
+      0,
+      0.98,
+      0.43
+     ],
+     "paint:#eee9df"
+    ],
+    [
+     [
+      0.66,
+      0.4,
+      0.02
+     ],
+     [
+      0,
+      0.4,
+      -0.4
+     ],
+     "paint:#2b2a2e"
+    ],
+    [
+     [
+      0.6,
+      0.035,
+      0.05
+     ],
+     [
+      0,
+      0.66,
+      -0.43
+     ],
+     "paint:#b8bcc2"
+    ],
+    [
+     [
+      0.06,
+      0.06,
+      0.04
+     ],
+     [
+      -0.3,
+      0.8,
+      -0.41
+     ],
+     "paint:#3c3c40"
+    ],
+    [
+     [
+      0.06,
+      0.06,
+      0.04
+     ],
+     [
+      -0.15,
+      0.8,
+      -0.41
+     ],
+     "paint:#3c3c40"
+    ],
+    [
+     [
+      0.06,
+      0.06,
+      0.04
+     ],
+     [
+      0.15,
+      0.8,
+      -0.41
+     ],
+     "paint:#3c3c40"
+    ],
+    [
+     [
+      0.06,
+      0.06,
+      0.04
+     ],
+     [
+      0.3,
+      0.8,
+      -0.41
+     ],
+     "paint:#3c3c40"
+    ]
+   ],
+   "model": "stove"
+  },
+  "fridge": {
+   "name": "Fridge",
+   "cost": {
+    "iron_ore": 3,
+    "stone": 1
+   },
+   "height": 2,
+   "parts": [
+    [
+     [
+      0.9,
+      1.9,
+      0.82
+     ],
+     [
+      0,
+      0.95,
+      0.05
+     ],
+     "paint:#f2f0ea"
+    ],
+    [
+     [
+      0.9,
+      0.02,
+      0.02
+     ],
+     [
+      0,
+      1.24,
+      -0.37
+     ],
+     "paint:#c9c6bf"
+    ],
+    [
+     [
+      0.04,
+      0.5,
+      0.05
+     ],
+     [
+      0.36,
+      1.55,
+      -0.4
+     ],
+     "paint:#b8bcc2"
+    ],
+    [
+     [
+      0.04,
+      0.4,
+      0.05
+     ],
+     [
+      0.36,
+      0.95,
+      -0.4
+     ],
+     "paint:#b8bcc2"
+    ],
+    [
+     [
+      0.86,
+      0.06,
+      0.8
+     ],
+     [
+      0,
+      0.03,
+      0.05
+     ],
+     "paint:#3a3a3c"
+    ]
+   ],
+   "model": "fridge"
+  },
+  "countertop": {
+   "name": "Countertop",
+   "cost": {
+    "stone": 1,
+    "wood": 1
+   },
+   "parts": [
+    [
+     [
+      1,
+      0.86,
+      0.9
+     ],
+     [
+      0,
+      0.43,
+      0.05
+     ],
+     "planks"
+    ],
+    [
+     [
+      1,
+      0.06,
+      1
+     ],
+     [
+      0,
+      0.89,
+      0
+     ],
+     "stone_tiles"
+    ],
+    [
+     [
+      0.44,
+      0.62,
+      0.03
+     ],
+     [
+      -0.235,
+      0.44,
+      -0.41
+     ],
+     "paint:#e6dccb"
+    ],
+    [
+     [
+      0.44,
+      0.62,
+      0.03
+     ],
+     [
+      0.235,
+      0.44,
+      -0.41
+     ],
+     "paint:#e6dccb"
+    ],
+    [
+     [
+      0.03,
+      0.16,
+      0.04
+     ],
+     [
+      -0.06,
+      0.6,
+      -0.44
+     ],
+     "paint:#b8bcc2"
+    ],
+    [
+     [
+      0.03,
+      0.16,
+      0.04
+     ],
+     [
+      0.06,
+      0.6,
+      -0.44
+     ],
+     "paint:#b8bcc2"
+    ],
+    [
+     [
+      1,
+      0.08,
+      0.86
+     ],
+     [
+      0,
+      0.04,
+      0.07
+     ],
+     "paint:#5a4535"
+    ]
+   ],
+   "model": "countertop"
+  },
+  "drawers": {
+   "name": "Drawers",
+   "cost": {
+    "wood": 2
+   },
+   "parts": [
+    [
+     [
+      0.96,
+      0.92,
+      0.6
+     ],
+     [
+      0,
+      0.48,
+      0.15
+     ],
+     "planks"
+    ],
+    [
+     [
+      0.98,
+      0.04,
+      0.64
+     ],
+     [
+      0,
+      0.96,
+      0.15
+     ],
+     "planks"
+    ],
+    [
+     [
+      0.86,
+      0.24,
+      0.03
+     ],
+     [
+      0,
+      0.78,
+      -0.165
+     ],
+     "paint:#c99d6c"
+    ],
+    [
+     [
+      0.86,
+      0.24,
+      0.03
+     ],
+     [
+      0,
+      0.5,
+      -0.165
+     ],
+     "paint:#c99d6c"
+    ],
+    [
+     [
+      0.86,
+      0.24,
+      0.03
+     ],
+     [
+      0,
+      0.22,
+      -0.165
+     ],
+     "paint:#c99d6c"
+    ],
+    [
+     [
+      0.2,
+      0.035,
+      0.04
+     ],
+     [
+      0,
+      0.8,
+      -0.19
+     ],
+     "paint:#8a6a4a"
+    ],
+    [
+     [
+      0.2,
+      0.035,
+      0.04
+     ],
+     [
+      0,
+      0.52,
+      -0.19
+     ],
+     "paint:#8a6a4a"
+    ],
+    [
+     [
+      0.2,
+      0.035,
+      0.04
+     ],
+     [
+      0,
+      0.24,
+      -0.19
+     ],
+     "paint:#8a6a4a"
+    ]
+   ],
+   "model": "drawers"
+  },
+  "door": {
+   "name": "Door",
+   "height": 2,
+   "model": "door",
+   "opens": "door_open",
+   "parts": [
+    [
+     [
+      0.08,
+      1.98,
+      0.25
+     ],
+     [
+      -0.46,
+      0.99,
+      0
+     ],
+     "paint:#efe8dc"
+    ],
+    [
+     [
+      0.08,
+      1.98,
+      0.25
+     ],
+     [
+      0.46,
+      0.99,
+      0
+     ],
+     "paint:#efe8dc"
+    ],
+    [
+     [
+      1.0,
+      0.1,
+      0.25
+     ],
+     [
+      0,
+      1.95,
+      0
+     ],
+     "paint:#efe8dc"
+    ],
+    [
+     [
+      0.84,
+      1.92,
+      0.055
+     ],
+     [
+      0,
+      0.98,
+      0
+     ],
+     "$door"
+    ]
+   ]
+  },
+  "door_open": {
+   "name": "Door",
+   "height": 2,
+   "model": "door_open",
+   "hidden": true,
+   "drops": "door",
+   "opens": "door",
+   "parts": [
+    [
+     [
+      0.08,
+      1.98,
+      0.25
+     ],
+     [
+      -0.46,
+      0.99,
+      0
+     ],
+     "paint:#efe8dc"
+    ],
+    [
+     [
+      0.08,
+      1.98,
+      0.25
+     ],
+     [
+      0.46,
+      0.99,
+      0
+     ],
+     "paint:#efe8dc"
+    ],
+    [
+     [
+      1.0,
+      0.1,
+      0.25
+     ],
+     [
+      0,
+      1.95,
+      0
+     ],
+     "paint:#efe8dc"
+    ],
+    [
+     [
+      0.055,
+      1.92,
+      0.84
+     ],
+     [
+      -0.392,
+      0.98,
+      0.392
+     ],
+     "$door"
+    ]
+   ]
+  },
+  "bed": {
+   "name": "Bed",
+   "cost": {
+    "wool": 3,
+    "wood": 3
+   },
+   "length": 2,
+   "model": "bed",
+   "parts": [
+    [
+     [
+      0.94,
+      0.56,
+      1.96
+     ],
+     [
+      0,
+      0.28,
+      0.5
+     ],
+     "paint:#f2ece0"
+    ]
+   ]
+  }
+ }
 }

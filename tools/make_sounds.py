@@ -323,6 +323,46 @@ def swim(rng):
     return puff(t, rng, 0.0, 0.05, 0.1, 250, 2600, 1.0) + puff(t, rng, 0.08, 0.03, 0.06, 600, 3500, 0.3)
 
 
+def _pail_clank(t, rng, at, amp):
+    """The iron pail's handle and rim: two small, bright metal rings."""
+    out = np.zeros_like(t)
+    for f, d, a in ((1180, 0.09, 1.0), (1730, 0.06, 0.6), (2650, 0.04, 0.35)):
+        tt = np.maximum(t - at, 0)
+        out += np.sin(2 * np.pi * f * rng.uniform(0.97, 1.03) * tt) * np.exp(-tt / d) * a * (t >= at)
+    return out * amp + click(t, rng, at, 0.003, 2000, 7000, amp * 0.3)
+
+
+def bucket_fill(rng):
+    """Scooping water: a quick dip, a deep gulp and a few rising bubbles."""
+    t = t_axis(0.7)
+    out = _pail_clank(t, rng, 0.0, 0.25)
+    out += puff(t, rng, 0.04, 0.01, 0.1, 200, 2400, 0.8)
+    # The gulp: a low pitch sliding up as the pail fills.
+    tt = np.maximum(t - 0.08, 0)
+    f = 140 + 260 * np.clip(tt / 0.35, 0, 1)
+    out += np.sin(2 * np.pi * np.cumsum(f / RATE)) * env(tt, 0.02, 0.18) * (t >= 0.08) * 0.5
+    for i in range(7):
+        at = 0.12 + rng.random() * 0.4
+        b = np.maximum(t - at, 0)
+        bf = rng.uniform(500, 1100) * (1 + 2.5 * b)
+        out += np.sin(2 * np.pi * np.cumsum(bf / RATE)) * np.exp(-b / 0.02) * (t >= at) * 0.18
+    return out
+
+
+def bucket_empty(rng):
+    """Pouring water out: a soft glug, then a short splashing pour."""
+    t = t_axis(0.8)
+    out = _pail_clank(t, rng, 0.0, 0.2)
+    for i in range(3):
+        at = 0.04 + i * 0.09
+        tt = np.maximum(t - at, 0)
+        f = rng.uniform(180, 240) * (1 + 1.5 * tt)
+        out += np.sin(2 * np.pi * np.cumsum(f / RATE)) * env(tt, 0.01, 0.06) * (t >= at) * 0.4
+    pour = band(rng.standard_normal(len(t)), 400, 5000) * np.clip((t - 0.1) / 0.05, 0, 1) * np.exp(-np.maximum(t - 0.35, 0) / 0.12)
+    out += pour * 0.35
+    return out + _at(splash(rng), 0.18, len(t)) * 0.5
+
+
 def craft(rng):
     """Two quick wooden taps and a soft pop."""
     t = t_axis(0.3)
@@ -565,14 +605,15 @@ SOUNDS.update({
     "swim": swim, "craft": craft, "ui_click": ui_click, "door_open": door_open, "door_close": door_close,
     "bee_buzz": bee_buzz, "cow_say": cow_say, "cow_hurt": cow_hurt, "pig_say": pig_say, "pig_hurt": pig_hurt,
     "pig_death": pig_death, "sheep_say": sheep_say, "sheep_hurt": sheep_hurt, "hoof_step": hoof_step,
-    "attack": attack,
+    "attack": attack, "bucket_fill": bucket_fill, "bucket_empty": bucket_empty,
 })
-VARIANTS_OF.update({"bee_buzz": 3, "cow_hurt": 3, "pig_hurt": 3, "pig_death": 2, "sheep_say": 3,
+VARIANTS_OF.update({"bucket_fill": 2, "bucket_empty": 2, "bee_buzz": 3, "cow_hurt": 3, "pig_hurt": 3, "pig_death": 2, "sheep_say": 3,
                     "sheep_hurt": 3, "hoof_step": 4, "attack": 3})
 
 # How loud each sound file is in the game, before the per-use volume (dB).
 VOLUME = {"bee_buzz": -14, "hoof_step": -12, "attack": -6, "cow_say": -4, "pig_say": -3, "sheep_say": -4,
-          "ui_click": -10, "pickup": -6, "leaves_rustle": -5, "craft": -6, "swim": -8, "splash": -3}
+          "ui_click": -10, "pickup": -6, "leaves_rustle": -5, "craft": -6, "swim": -8, "splash": -3,
+          "bucket_fill": -5, "bucket_empty": -5}
 
 
 def write_wav(path, signal):

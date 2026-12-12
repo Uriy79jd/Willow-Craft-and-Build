@@ -68,6 +68,20 @@ static func height(item: Dictionary) -> int:
 	return 1
 
 
+## Cells long, front to back (a bed is 2: its foot and its head behind it).
+static func length(item: Dictionary) -> int:
+	if item.get("kind") == "furniture":
+		return int(furniture()[item["furniture"]].get("length", 1))
+	return 1
+
+
+## Furniture that joins with a matching neighbour side by side (two beds
+## make one double bed).
+static func pairs_up(item_id: StringName) -> bool:
+	var item := Items.get_item(item_id)
+	return item.get("kind") == "furniture" and furniture()[item["furniture"]].get("model", "") == "bed"
+
+
 ## What placing one costs in survival ({} = free).
 static func cost(item: Dictionary) -> Dictionary:
 	var c: Dictionary = {}
@@ -180,6 +194,10 @@ static func surface_material(key: String) -> Material:
 				m = _metal(Color(1.0, 0.78, 0.25), 0.22)
 			"iron_tool":
 				m = _metal(Color(0.72, 0.74, 0.77), 0.3)
+			"water_fill":
+				var wf := _finish("", Color(0.22, 0.5, 0.78), 0.06, 0.0)
+				wf.metallic_specular = 0.9
+				m = wf
 			_:
 				push_warning("Unknown building material: " + key)
 				m = Art.material(Color.MAGENTA)
@@ -231,7 +249,8 @@ static func mesh(item_id: StringName, joined := 0, shape := "", flat := 0) -> Ar
 	var key := "%s#%d#%s#%d" % [item_id, joined, shape, flat]
 	if _meshes.has(key):
 		return _meshes[key]
-	var model := model_mesh(item_id) if shape == "" else null
+	var is_furniture: bool = Items.get_item(item_id).get("kind") == "furniture"
+	var model := model_mesh(item_id, shape) if shape == "" or is_furniture else null
 	_meshes[key] = model if model != null else build_mesh(item_id, true, joined, shape, flat)
 	return _meshes[key]
 
@@ -239,7 +258,8 @@ static func mesh(item_id: StringName, joined := 0, shape := "", flat := 0) -> Ar
 ## The Blender-made model for furniture, windows and doors (res://models/*.glb,
 ## made by tools/blender/build_models.py), with the game's own materials put
 ## on by name. null when the item has no model.
-static func model_mesh(item_id: StringName) -> ArrayMesh:
+## variant picks another model of the same furniture ("pair_r" -> bed_pair_r).
+static func model_mesh(item_id: StringName, variant := "") -> ArrayMesh:
 	var item := Items.get_item(item_id)
 	var model := ""
 	var frame := ""
@@ -251,8 +271,10 @@ static func model_mesh(item_id: StringName) -> ArrayMesh:
 		var glassy := (item["material"] as String).begins_with("glass")
 		frame = FRAME_PAINT if glassy else item["material"]
 		glass = item["material"] if glassy else "glass_clear"
-	elif item.get("kind") in ["axe", "pickaxe", "sword", "resource", "block"]:
+	elif item.get("kind") in ["axe", "pickaxe", "sword", "resource", "block", "bucket"]:
 		model = "items/" + String(item_id)
+	if model != "" and variant != "":
+		model += "_" + variant
 	var path := "res://models/%s.glb" % model
 	if model == "" or not ResourceLoader.exists(path):
 		return null

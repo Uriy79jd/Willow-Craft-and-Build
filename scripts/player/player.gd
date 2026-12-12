@@ -97,6 +97,19 @@ func toggle_fly() -> void:
 ## True while Jump is held (on screen, controller or keyboard).
 var jump_held := false
 
+## In water (feet and a bit), with the head under too, and sprint-swimming.
+var swimming := false
+var head_under := false
+var swim_sprinting := false
+## Water numbers from Minecraft's (0.02 a tick pull, 0.8 drag a tick), so you
+## sink and rise at its pace: about 1 block a second down, 2.4 up.
+const SWIM_SINK := -1.0
+const SWIM_UP := 2.4
+const SWIM_SPEED := 2.2
+const SWIM_SPRINT_SPEED := 5.6
+const WATER_DRAG_PER_TICK := 0.8
+const WATER_GRIP := 0.45
+
 
 func distance_to_flat(point: Vector3) -> float:
 	return Vector2(point.x - global_position.x, point.z - global_position.z).length()
@@ -147,7 +160,10 @@ func _physics_process(delta: float) -> void:
 
 	if flying and not Game.is_creative():
 		flying = false
-	var swimming := not flying and world != null and world.is_water(global_position + Vector3.UP * 0.5)
+	swimming = not flying and world != null and world.is_water(global_position + Vector3.UP * 0.5)
+	head_under = world != null and world.is_water(global_position + Vector3.UP * eye_height)
+	if not swimming:
+		swim_sprinting = false
 	_water_sounds(swimming, delta)
 	var jumping := not Game.ui_open and (_want_jump or jump_held or Input.is_action_pressed("jump"))
 	# Like Minecraft on a phone or console: a small push walks, pushing the
@@ -163,12 +179,22 @@ func _physics_process(delta: float) -> void:
 		speed = walk_speed * 0.35
 	elif sprinting:
 		speed = sprint_speed
-	var target_velocity := dir * speed * (0.6 if swimming else 1.0)
+	var target_velocity := dir * speed * (SWIM_SPEED / walk_speed if swimming else 1.0)
+	# Sprint underwater to swim like Minecraft: fast, lying flat, heading
+	# wherever you look (up, down or along).
+	if swimming and head_under and sprinting and dir.length() > 0.5:
+		swim_sprinting = true
+	elif not sprinting or dir.length() < 0.3 or not swimming:
+		swim_sprinting = false
+	if swim_sprinting:
+		target_velocity = dir.normalized() * SWIM_SPRINT_SPEED * cos(face_pitch)
 	# Just after a knock (a bee sting) you slide back before you can steer again.
 	_knock_left -= delta
 	var grip := acceleration * (0.15 if _knock_left > 0.0 else 1.0)
 	if not is_on_floor() and not flying and not swimming:
 		grip *= AIR_GRIP
+	elif swimming:
+		grip *= WATER_GRIP
 	velocity.x = move_toward(velocity.x, target_velocity.x, grip * delta)
 	velocity.z = move_toward(velocity.z, target_velocity.z, grip * delta)
 	if flying:
@@ -182,9 +208,18 @@ func _physics_process(delta: float) -> void:
 			flying = false
 			descending = false
 	elif swimming:
-		# Like Minecraft: you slowly sink, and hold Jump to swim up. At the edge,
-		# Jump climbs you out onto the bank.
-		velocity.y = move_toward(velocity.y, 2.6 if jumping else -1.3, 9.0 * delta)
+		# Minecraft's water: thick and slow. You drift down gently, hold Jump to
+		# swim up (at the top you bob with your head out), hold Crouch to dive,
+		# and sprint to swim fast the way you look. At the edge, Jump climbs out.
+		var target_y := SWIM_SINK
+		if swim_sprinting:
+			target_y = sin(face_pitch) * SWIM_SPRINT_SPEED
+		elif jumping:
+			target_y = SWIM_UP
+		elif descending:
+			target_y = -SWIM_UP
+		var drag := pow(WATER_DRAG_PER_TICK, delta * 20.0)
+		velocity.y = target_y + (velocity.y - target_y) * drag
 		if jumping and is_on_wall() and dir.length() > 0.1:
 			velocity.y = maxf(velocity.y, 4.2)
 	elif not is_on_floor():
@@ -272,6 +307,8 @@ func _check_stuck(delta: float) -> void:
 func _animate(delta: float) -> void:
 	var flat := Vector2(velocity.x, velocity.z)
 	if model != null:
+		model.swim = swim_sprinting
+		model.paddle = swimming and not is_on_floor()
 		model.update(delta, velocity, face_yaw, face_pitch, crouching and not flying, first_person)
 	# A footstep every 1.7 blocks walked, Minecraft's pace.
 	if flat.length() > 0.2 and is_on_floor() and not flying:

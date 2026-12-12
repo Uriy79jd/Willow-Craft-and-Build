@@ -38,6 +38,12 @@ var _lids: Node3D
 var _blink_wait := 2.0
 var _blink_left := 0.0
 var _blinks_queued := 0
+## Sprint-swimming (lying flat, arms stroking) and treading water.
+var swim := false
+var paddle := false
+var _swim := 0.0
+var _paddle := 0.0
+var _home: Variant = null
 
 static var _materials := {}
 
@@ -188,6 +194,8 @@ func update(delta: float, velocity: Vector3, look_yaw: float, look_pitch: float,
 		if _attack >= 1.0:
 			_attack = -1.0
 	_sneak = move_toward(_sneak, 1.0 if sneaking else 0.0, delta * 8.0)
+	_swim = move_toward(_swim, 1.0 if swim else 0.0, delta * 4.0)
+	_paddle = move_toward(_paddle, 1.0 if paddle and not swim else 0.0, delta * 4.0)
 	_blink(delta)
 
 	# Body turning, Minecraft style.
@@ -205,6 +213,15 @@ func update(delta: float, velocity: Vector3, look_yaw: float, look_pitch: float,
 		_body_yaw = wrapf(look_yaw - signf(head_yaw) * limit, -PI, PI)
 		head_yaw = signf(head_yaw) * limit
 	rotation.y = _body_yaw
+	# Sprint-swimming lies you down along the way you look, turning round the
+	# middle of the body (not the feet), like Minecraft.
+	if _home == null:
+		_home = position
+	var lean := -_swim * (PI * 0.5 - clampf(look_pitch, -1.2, 1.2))
+	rotation.x = lean
+	var mid := MODEL_HEIGHT * 0.5
+	var shift := Vector3(0.0, mid - mid * cos(lean), -mid * sin(lean))
+	position = (_home as Vector3) + Basis(Vector3.UP, _body_yaw) * shift
 
 	if parts.is_empty():
 		return
@@ -235,6 +252,21 @@ func update(delta: float, velocity: Vector3, look_yaw: float, look_pitch: float,
 		arm_r.x += f2 * 1.2 + f3
 		arm_r.y += body.y * 2.0
 		arm_r.z -= sin(f * PI) * 0.4
+	# Swimming: arms reach and sweep, legs flutter; treading water keeps the
+	# arms out to the sides, paddling slowly.
+	if _swim > 0.0 or _paddle > 0.0:
+		var stroke := _age * 0.28
+		var reach := Vector3(PI * 0.88 + sin(stroke) * 0.35, 0.0, 0.0)
+		arm_r = arm_r.lerp(reach + Vector3(0, 0, 0.35 + 0.35 * sin(stroke)), _swim)
+		arm_l = arm_l.lerp(reach + Vector3(0, 0, -0.35 - 0.35 * sin(stroke)), _swim)
+		var kick := sin(_age * 0.7) * 0.4
+		leg_r = leg_r.lerp(Vector3(kick, 0, 0), _swim)
+		leg_l = leg_l.lerp(Vector3(-kick, 0, 0), _swim)
+		var tread := sin(_age * 0.22)
+		arm_r = arm_r.lerp(Vector3(0.25 + tread * 0.3, 0, 0.75 + tread * 0.2), _paddle)
+		arm_l = arm_l.lerp(Vector3(0.25 - tread * 0.3, 0, -0.75 - tread * 0.2), _paddle)
+		leg_r = leg_r.lerp(Vector3(tread * 0.35, 0, 0.08), _paddle)
+		leg_l = leg_l.lerp(Vector3(-tread * 0.35, 0, -0.08), _paddle)
 	# Sneaking.
 	var s := _sneak
 	body.x = -0.5 * s
@@ -247,7 +279,8 @@ func update(delta: float, velocity: Vector3, look_yaw: float, look_pitch: float,
 	var lift := Vector3(0, 0.0045 * breath, 0)
 	_pose("body", body, Vector3(0, -3.2 * PX * s, 0) + lift * 0.5)
 	(parts["body"] as Node3D).scale = Vector3(1.0 + 0.008 * breath, 1.0, 1.0 + 0.035 * breath)
-	_pose("head", Vector3(clampf(look_pitch, -1.45, 1.45), head_yaw, 0.0), Vector3(0, -4.2 * PX * s, 0) + lift)
+	var head_pitch := lerpf(clampf(look_pitch, -1.45, 1.45), 1.1, _swim)
+	_pose("head", Vector3(head_pitch, head_yaw, 0.0), Vector3(0, -4.2 * PX * s, 0) + lift)
 	_pose("arm_r", arm_r, Vector3(0, -5.2 * PX * s, 0) + lift)
 	_pose("arm_l", arm_l, Vector3(0, -5.2 * PX * s, 0) + lift)
 	_pose("leg_r", leg_r, Vector3(0, -0.2 * PX * s, 4.0 * PX * s))

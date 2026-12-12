@@ -322,6 +322,50 @@ func _blocks(scene: Node3D) -> void:
 				cam.fov = 50
 				cam.position = Vector3(-2.6, 2.2, 3.4)
 				cam.look_at(Vector3(1.0, 1.8, 0.0))
+			"new_blocks":
+				var mats := ["birch_planks", "cherry_planks", "dark_planks", "stone_bricks", "smooth_stone", "sandstone",
+					"mossy_cobblestone", "marble", "terracotta", "white_tiles", "checker_tiles", "thatch"]
+				for i in mats.size():
+					var x := (i % 6 - 3) * 3
+					var z := -7 if i < 6 else -2
+					for dx in 2:
+						for dy in 2:
+							_piece(stage, "%s_block" % mats[i], Vector3i(x + dx - 1, dy, z), 0)
+					_label(stage, Items.display_name(StringName(mats[i] + "_block")).replace(" block", ""), Vector3(x, 0.02, z + 1.4), 0.008)
+				var wools := ["white", "cream", "pink", "red", "orange", "yellow", "lime", "green", "sky", "blue", "purple", "brown", "gray", "black"]
+				for i in wools.size():
+					_piece(stage, "wool_%s_block" % wools[i], Vector3i(i - 7, 0, 3), 0)
+				cam.position = Vector3(0.0, 10.0, 15.0)
+				cam.look_at(Vector3(0.0, 0.0, -2.4))
+			"beds":
+				for x in range(-4, 5):
+					for z in range(-3, 3):
+						_piece(stage, "dark_planks_block", Vector3i(x, 0, z), 0)
+					for y in range(0, 4):
+						_piece(stage, "white_tiles_block" if y < 2 else "drywall_block", Vector3i(x, y, -4), 0)
+				# One bed on its own, and two side by side that join into a double.
+				_piece(stage, "bed", Vector3i(-3, 1, -2), 2)
+				_piece(stage, "bed", Vector3i(1, 1, -2), 2)
+				_piece(stage, "bed", Vector3i(2, 1, -2), 2)
+				_label(stage, "Bed", Vector3(-2.5, 1.6, 0.4), 0.007)
+				_label(stage, "Two beds side by side", Vector3(2.0, 1.6, 0.4), 0.007)
+				cam.position = Vector3(-0.2, 5.0, 5.4)
+				cam.look_at(Vector3(0.0, 1.5, -1.6))
+			"saplings":
+				var species := ["oak", "apple_tree", "birch", "maple", "cherry", "willow", "pine", "spruce", "palm"]
+				for i in species.size():
+					var mi := MeshInstance3D.new()
+					mi.mesh = Plants.mesh(species[i] + "_sapling")
+					mi.position = Vector3((i - 4) * 1.1 + 0.5, 0, 2.2)
+					stage.add_child(mi)
+				var tree := MeshInstance3D.new()
+				tree.mesh = Art.tree_mesh("oak_v1")
+				tree.position = Vector3(0.5, 0, -4.0)
+				stage.add_child(tree)
+				_label(stage, "Saplings", Vector3(0.5, 0.0, 3.4), 0.008)
+				_label(stage, "Creative: planting one grows the tree at once", Vector3(0.5, 0.0, -1.6), 0.008)
+				cam.position = Vector3(0.5, 3.2, 11.0)
+				cam.look_at(Vector3(0.5, 1.8, -1.0))
 			"table":
 				for x in range(-2, 3):
 					for z in range(-2, 3):

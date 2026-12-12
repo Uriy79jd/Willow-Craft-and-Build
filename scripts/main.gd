@@ -21,6 +21,8 @@ const BREAK_PAUSE := 0.25
 ## Creative: a block still cracks and crumbles as you break it, just quickly
 ## (about a quarter of a second each, holding the button).
 const CREATIVE_BREAK_TIME := 0.15
+## Breaking a rock on the ground by hand (a pickaxe is quicker).
+const ROCK_HAND_TIME := 1.2
 const CREATIVE_BREAK_PAUSE := 0.1
 const DOUBLE_TAP := 0.3
 const TREE_HIT_TIME := 0.75
@@ -161,6 +163,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _process(delta: float) -> void:
 	_update_foliage(delta)
+	_update_underwater()
 	_autosave_timer += delta
 	if _autosave_timer >= AUTOSAVE_EVERY:
 		_autosave_timer = 0.0
@@ -191,6 +194,11 @@ func _process(delta: float) -> void:
 
 # ------------------------------------------------------------------ aiming
 
+## The last aiming ray: [from, direction, length, eye, reach] (for water,
+## which has no body for a ray to hit).
+var _last_ray: Array = []
+
+
 ## A ray from a point on screen, or {} if nothing is within reach.
 func _ray_from_screen(screen_pos: Vector2) -> Dictionary:
 	var from := camera.project_ray_origin(screen_pos)
@@ -198,6 +206,7 @@ func _ray_from_screen(screen_pos: Vector2) -> Dictionary:
 	var reach := REACH_CREATIVE if Game.is_creative() else REACH_SURVIVAL
 	var eye := player.global_position + Vector3.UP * player.eye_height
 	var length := reach + from.distance_to(eye)
+	_last_ray = [from, dir, length, eye, reach]
 	var query := PhysicsRayQueryParameters3D.create(from, from + dir * length, RAY_MASK, [player.get_rid()])
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	if not hit.is_empty() and (hit["position"] as Vector3).distance_to(eye) > reach + 0.5:
@@ -237,7 +246,7 @@ func _ray_from_center() -> Dictionary:
 	return _ray_from_screen(get_viewport().get_visible_rect().size * 0.5)
 
 
-## What a hit is: "animal", "tree", "build", "ground" or "" (rocks and the like).
+## What a hit is: "animal", "plant", "tree", "rock", "build", "ground" or "".
 func _kind(hit: Dictionary) -> String:
 	if hit.is_empty():
 		return ""
@@ -248,6 +257,8 @@ func _kind(hit: Dictionary) -> String:
 		return "animal" # animals, bees and beehives
 	if not world.tree_from_hit(hit).is_empty():
 		return "tree"
+	if world.is_rock_hit(hit):
+		return "rock"
 	if world.build.is_build_body(hit["collider"]):
 		return "build"
 	var body := hit["collider"] as Node
@@ -259,6 +270,9 @@ func _kind(hit: Dictionary) -> String:
 # --------------------------------------------------------------------- use
 
 func _use(hit: Dictionary) -> void:
+	if Game.held_info().get("kind", "") == "bucket":
+		_use_bucket(hit)
+		return
 	var kind := _kind(hit)
 	if kind == "":
 		return
@@ -302,6 +316,54 @@ func _use(hit: Dictionary) -> void:
 		_:
 			if item == &"apples":
 				hud.show_toast("Crunchy! Apples will fill you up once hunger arrives.")
+
+
+## Buckets, like Minecraft's: an empty one scoops up the still water you
+## point at; a full one pours a block of water against the face you point at.
+## In creative a full bucket never runs dry.
+func _use_bucket(hit: Dictionary) -> void:
+	if Game.held() == &"bucket":
+		var cell := _water_along_ray(hit)
+		if cell == Vector3i(0, -9999, 0) or not world.take_water(cell):
+			return
+		Sound.play(&"bucket_fill", Vector3(cell) + Vector3(0.5, 0.8, 0.5))
+		Game.swap_held(&"water_bucket")
+		player.punch()
+		return
+	var kind := _kind(hit)
+	if kind == "" or kind == "animal":
+		return
+	var cell := _place_cell(hit, kind)
+	if kind == "plant":
+		cell = hit["plant"]
+	if not world.pour_water(cell):
+		return
+	Sound.play(&"bucket_empty", Vector3(cell) + Vector3(0.5, 0.5, 0.5))
+	if not Game.is_creative():
+		Game.swap_held(&"bucket")
+	player.punch()
+
+
+## The first still water block along the aiming ray, before anything solid.
+func _water_along_ray(hit: Dictionary) -> Vector3i:
+	var none := Vector3i(0, -9999, 0)
+	if _last_ray.is_empty():
+		return none
+	var from: Vector3 = _last_ray[0]
+	var dir: Vector3 = _last_ray[1]
+	var max_t: float = _last_ray[2]
+	if not hit.is_empty() and not hit.has("plant"):
+		max_t = from.distance_to(hit["position"]) + 0.05
+	var t := 0.0
+	while t < max_t:
+		var p := from + dir * t
+		t += 0.05
+		if p.distance_to(_last_ray[3]) > float(_last_ray[4]) + 0.5:
+			break
+		var cell := world.cell_of(p)
+		if world.water_at(cell) == TerrainGenerator.WATER_SOURCE:
+			return cell
+	return none
 
 
 ## The cell a hit points at (the block you'd break).
@@ -369,13 +431,19 @@ func _place_piece(hit: Dictionary, kind: String, item: StringName) -> void:
 	if _merge_slab(hit, kind, item):
 		return
 	var cell := _place_cell(hit, kind)
-	if not _cell_free(cell, Blocks.height(Items.get_item(item))):
+	var rot := camera.build_rotation()
+	var spots := BuildGrid.footprint(cell, item, rot)
+	for c in spots:
+		if not _cell_free(c, 1):
+			if spots.size() > 1 and Blocks.length(Items.get_item(item)) > 1:
+				hud.show_toast("A bed needs two free spaces.")
+			return
+	if not world.build.can_place(cell, item, rot):
 		return
-	if not world.build.can_place(cell, item):
+	if not world.build.place(cell, item, rot, top):
 		return
-	if not world.build.place(cell, item, camera.build_rotation(), top):
-		return
-	world.break_plant(cell)
+	for c in spots:
+		world.break_plant(c)
 	if not Game.is_creative():
 		Game.add_item(item, -1)
 	Sound.block(Sound.group_for_item(item), &"place", Vector3(cell) + Vector3(0.5, 0.5, 0.5))
@@ -435,8 +503,18 @@ func _place_plant(hit: Dictionary, kind: String, item: StringName) -> void:
 	if not Game.is_creative() and Game.count(item) <= 0:
 		return
 	var cell := _place_cell(hit, kind)
+	var species := Plants.sapling_species(String(item))
+	if species != "" and Game.is_creative():
+		# Creative: a sapling plants the whole tree, no waiting.
+		if not world.can_plant(cell, String(item)) or not world.plant_tree(cell, species):
+			hud.show_toast("A tree needs open grass or soil with room above.")
+			return
+		Sound.block(&"grass", &"place", Vector3(cell) + Vector3(0.5, 0.3, 0.5))
+		Sound.play(&"leaves_rustle", Vector3(cell) + Vector3(0.5, 2.5, 0.5))
+		player.punch()
+		return
 	if not world.plant(cell, String(item)):
-		hud.show_toast("Plants grow on grass or soil.")
+		hud.show_toast("Saplings grow on grass or soil." if species != "" else "Plants grow on grass or soil.")
 		return
 	Sound.block(&"grass", &"place", Vector3(cell) + Vector3(0.5, 0.2, 0.5))
 	if not Game.is_creative():
@@ -503,6 +581,11 @@ func _update_hold(delta: float) -> void:
 			var tree := world.tree_from_hit(hit)
 			key = "tree:%s" % tree[0].trees[tree[1]]["key"]
 			needed = TREE_HIT_TIME if Game.chops_needed() > 0 else 0.6
+		"rock":
+			# Rocks on the ground break by hand, quicker with a pickaxe.
+			key = "rock:%s" % hit["position"].snapped(Vector3.ONE * 0.5)
+			var with_pick := Game.mine_time(&"stone")
+			needed = with_pick if with_pick >= 0.0 else ROCK_HAND_TIME
 		"build":
 			var cell := _hit_cell(hit, kind)
 			key = "build:%s" % cell
@@ -528,7 +611,10 @@ func _update_hold(delta: float) -> void:
 	_hold["progress"] += delta / needed
 	# The quiet, low tapping while you break something, every 0.2 s.
 	_hold["tick"] = _hold.get("tick", 0.0) - delta
-	if _hold["tick"] <= 0.0 and kind != "tree" and kind != "plant":
+	if _hold["tick"] <= 0.0 and kind == "rock":
+		_hold["tick"] = 0.2
+		Sound.block(&"stone", &"hit", hit["position"])
+	elif _hold["tick"] <= 0.0 and kind != "tree" and kind != "plant":
 		_hold["tick"] = 0.2
 		var tick_cell := _hit_cell(hit, kind)
 		var tick_group := Sound.group_for_item(world.build.item_at(tick_cell)) if kind == "build" else Sound.group_for_block(world.block_at(tick_cell))
@@ -584,6 +670,14 @@ func _break(hit: Dictionary, kind: String, material: StringName) -> void:
 				Sound.play(&"leaves_rustle", hit["position"] + Vector3.UP * 2.0)
 				var message := world.shake_tree(tree[0], tree[1], player.global_position)
 				hud.show_toast(message if message != "" else "Craft an axe to chop trees down.")
+		"rock":
+			var at: Variant = world.break_rock(hit)
+			if at == null:
+				return
+			Sound.block(&"stone", &"break", at)
+			Debris.burst(world, at + Vector3.UP * 0.2, &"stone", 14)
+			if not Game.is_creative():
+				world.drop_items({ &"stone": randi_range(1, 3) }, at + Vector3.UP * 0.3, player.global_position, 0.4)
 		"build":
 			var cell := world.build.cell_from_hit(hit["position"], hit["normal"])
 			var item := world.build.remove(cell)
@@ -637,7 +731,7 @@ func _on_jump_pressed() -> void:
 ## Crouch (R3, Shift or the button): on the ground it toggles sneaking, like
 ## Minecraft on a console. While flying it only takes you down while held.
 func _on_crouch_held(down: bool) -> void:
-	if player.flying:
+	if player.flying or player.swimming:
 		player.descending = down
 		if player.crouching:
 			player.crouching = false
@@ -843,7 +937,70 @@ func _apply_render_distance() -> void:
 	world.view_radius = chunks
 	var env_node := get_node_or_null("Environment") as WorldEnvironment
 	if env_node != null and env_node.environment != null:
-		env_node.environment.fog_density = 0.0045 * 5.0 / chunks
+		_air_fog_density = 0.0045 * 5.0 / chunks
+		if not _underwater:
+			env_node.environment.fog_density = _air_fog_density
 	var cam := get_viewport().get_camera_3d()
 	if cam != null:
 		cam.far = maxf(200.0, chunks * 16.0 * 2.5)
+
+
+# ------------------------------------------------------------------ underwater
+
+## Like Minecraft: with your head in water the world turns blue and close,
+## and sounds go soft and muffled. Everything goes back the moment you surface.
+const WATER_FOG_COLOR := Color(0.09, 0.27, 0.5)
+const WATER_FOG_DENSITY := 0.2
+const WATER_TINT := Color(0.1, 0.32, 0.72, 0.34)
+
+var _underwater := false
+var _air_fog_density := 0.0045
+var _air_fog_color := Color(0.93, 0.87, 0.8)
+var _air_fog_sky := 0.25
+var _water_tint: ColorRect
+var _muffle_index := -1
+
+
+func _update_underwater() -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var under := world.is_water(cam.global_position)
+	if under == _underwater:
+		return
+	_underwater = under
+	var env_node := get_node_or_null("Environment") as WorldEnvironment
+	if env_node != null and env_node.environment != null:
+		var env := env_node.environment
+		if under:
+			_air_fog_color = env.fog_light_color
+			_air_fog_sky = env.fog_sky_affect
+			env.fog_light_color = WATER_FOG_COLOR
+			env.fog_density = WATER_FOG_DENSITY
+			env.fog_sky_affect = 1.0
+		else:
+			env.fog_light_color = _air_fog_color
+			env.fog_density = _air_fog_density
+			env.fog_sky_affect = _air_fog_sky
+	if _water_tint == null:
+		var layer := CanvasLayer.new()
+		layer.layer = 0
+		add_child(layer)
+		_water_tint = ColorRect.new()
+		_water_tint.color = WATER_TINT
+		_water_tint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_water_tint.set_anchors_preset(Control.PRESET_FULL_RECT)
+		layer.add_child(_water_tint)
+	_water_tint.visible = under
+	if _muffle_index < 0:
+		var low := AudioEffectLowPassFilter.new()
+		low.cutoff_hz = 900.0
+		AudioServer.add_bus_effect(0, low)
+		_muffle_index = AudioServer.get_bus_effect_count(0) - 1
+	AudioServer.set_bus_effect_enabled(0, _muffle_index, under)
+
+
+func _exit_tree() -> void:
+	if _muffle_index >= 0 and _muffle_index < AudioServer.get_bus_effect_count(0):
+		AudioServer.remove_bus_effect(0, _muffle_index)
+		_muffle_index = -1

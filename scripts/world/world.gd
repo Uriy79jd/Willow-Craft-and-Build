@@ -67,7 +67,8 @@ func save_state() -> Dictionary:
 	var pieces := {}
 	for cell: Vector3i in build.cells:
 		pieces[cell] = build.cells[cell]
-	return { "edits": _edits, "water": _water, "removed_trees": _removed_trees, "build": pieces, "plants": plant_edits, "animals": herd.save_state(), "hives_down": critters.save_state() }
+	return { "edits": _edits, "water": _water, "removed_trees": _removed_trees, "build": pieces, "plants": plant_edits, "animals": herd.save_state(), "hives_down": critters.save_state(),
+		"planted_trees": _planted_trees, "saplings": _saplings, "removed_rocks": _removed_rocks }
 
 
 ## Puts a saved world back. Call before the first chunks are made.
@@ -75,6 +76,9 @@ func restore_state(data: Dictionary) -> void:
 	_edits = data.get("edits", {})
 	_water = data.get("water", {})
 	_removed_trees = data.get("removed_trees", {})
+	_planted_trees = data.get("planted_trees", {})
+	_saplings = data.get("saplings", {})
+	_removed_rocks = data.get("removed_rocks", {})
 	plant_edits = data.get("plants", {})
 	herd.restore_state(data.get("animals", []))
 	critters.restore_state(data.get("hives_down", {}))
@@ -145,8 +149,9 @@ func _process(delta: float) -> void:
 	_redraw_water()
 	_regrow_timer += delta
 	if _regrow_timer >= REGROW_TICK:
-		_regrow_timer = 0.0
 		_regrow_grass()
+		_grow_saplings(_regrow_timer)
+		_regrow_timer = 0.0
 	if focus != null:
 		_stream_around(chunk_coord(focus.global_position))
 
@@ -260,7 +265,8 @@ func _apply_result(coord: Vector3i, data: Dictionary) -> void:
 		chunk = TerrainChunk.new(coord)
 		add_child(chunk)
 		_chunks[coord] = chunk
-	chunk.apply(data, _removed_trees, plant_edits)
+	_add_planted_trees(coord, data["props"])
+	chunk.apply(data, _removed_props(), plant_edits)
 	# Water may have flowed on since this was started; draw it as it is now.
 	for dz in range(-1, 2):
 		for dx in range(-1, 2):
@@ -399,6 +405,7 @@ func _clear_plant(cell: Vector3i) -> String:
 	var kind := plant_at(cell)
 	if kind == "":
 		return ""
+	_saplings.erase(cell)
 	plant_edits[cell] = ""
 	var chunk: TerrainChunk = _chunks.get(chunk_coord(Vector3(cell)))
 	if chunk != null:
@@ -410,21 +417,128 @@ func break_plant(cell: Vector3i) -> String:
 	return _clear_plant(cell)
 
 
-## Plants grow only on grass or soil, in an empty space.
-func can_plant(cell: Vector3i) -> bool:
+## Plants grow only on grass or soil, in an empty space (palms like sand too).
+func can_plant(cell: Vector3i, kind := "") -> bool:
 	var below := block_at(cell + Vector3i.DOWN)
-	return (below in GRAZABLE or below == Block.GRASS_BALD or below == Block.DIRT) and block_at(cell) == Block.AIR \
+	var soil := below in GRAZABLE or below == Block.GRASS_BALD or below == Block.DIRT
+	if kind == "palm_sapling" and below == Block.SAND:
+		soil = true
+	return soil and block_at(cell) == Block.AIR \
 		and plant_at(cell) == "" and build.item_at(cell) == &"" and water_at(cell) == 0
 
 
 func plant(cell: Vector3i, kind: String) -> bool:
-	if not can_plant(cell):
+	if not can_plant(cell, kind):
 		return false
 	plant_edits[cell] = kind
 	var chunk: TerrainChunk = _chunks.get(chunk_coord(Vector3(cell)))
 	if chunk != null:
 		chunk.set_plant(cell, kind)
+	if Plants.sapling_species(kind) != "":
+		_saplings[cell] = randf_range(SAPLING_GROW_SECONDS.x, SAPLING_GROW_SECONDS.y)
 	return true
+
+
+# ------------------------------------------------------- saplings, trees
+
+## Trees grown from saplings (or planted in creative), by the same key felled
+## trees use: [kind, chunk coord, transform in the chunk].
+var _planted_trees: Dictionary = {}
+## Saplings growing in survival, by cell: seconds until they become a tree.
+var _saplings: Dictionary = {}
+## A sapling takes a few minutes to grow, like Minecraft's.
+const SAPLING_GROW_SECONDS := Vector2(150.0, 330.0)
+
+
+## Room for a tree: the cell and a few above it are open air.
+func can_grow_tree(cell: Vector3i) -> bool:
+	for i in 5:
+		var c := cell + Vector3i.UP * i
+		if is_solid_cell(c) or build.has_piece(c):
+			return false
+	return true
+
+
+## Puts a full-grown tree of a species on the ground block under `cell`.
+func plant_tree(cell: Vector3i, species: String) -> bool:
+	if not can_grow_tree(cell):
+		return false
+	var origin := Vector3(cell.x + 0.5, cell.y, cell.z + 0.5)
+	var coord := chunk_coord(Vector3(cell) + Vector3(0.5, 0.5, 0.5))
+	var local := origin - Vector3(coord * N)
+	var kind := "%s_v%d" % [species, randi() % TreeBuilder.VARIANTS]
+	var basis := Basis(Vector3.UP, randf() * TAU).scaled(Vector3.ONE * randf_range(0.85, 1.1))
+	var xform := Transform3D(basis, local)
+	var key := "%d,%d,%d,%d,%d" % [coord.x, coord.y, coord.z, roundi(local.x * 10.0), roundi(local.z * 10.0)]
+	_removed_trees.erase(key)
+	_planted_trees[key] = [kind, coord, xform]
+	var chunk: TerrainChunk = _chunks.get(coord)
+	if chunk != null:
+		chunk.add_prop(kind, xform, _removed_props())
+	return true
+
+
+func _add_planted_trees(coord: Vector3i, props: Dictionary) -> void:
+	for key: String in _planted_trees:
+		var t: Array = _planted_trees[key]
+		if t[1] != coord:
+			continue
+		if not props.has(t[0]):
+			props[t[0]] = []
+		props[t[0]].append(t[2])
+
+
+## Survival saplings grow while you play; when one is ready and has room it
+## turns into a tree (if not, it waits and tries again).
+func _grow_saplings(elapsed: float) -> void:
+	for cell: Vector3i in _saplings.keys():
+		_saplings[cell] -= elapsed
+		if _saplings[cell] > 0.0:
+			continue
+		var species := Plants.sapling_species(plant_at(cell))
+		if species == "":
+			if _chunks.has(chunk_coord(Vector3(cell))):
+				_saplings.erase(cell) # broken or gone
+			continue
+		_clear_plant(cell)
+		if not plant_tree(cell, species):
+			plant(cell, species + "_sapling")
+			_saplings[cell] = 30.0
+
+
+# ------------------------------------------------------------------ rocks
+
+## Felled trees and broken rocks, which stay gone when a chunk is redrawn.
+func _removed_props() -> Dictionary:
+	return _removed_trees if _removed_rocks.is_empty() else _removed_trees.merged(_removed_rocks)
+
+
+## Rocks lying on the ground that were broken, by key (like felled trees).
+var _removed_rocks: Dictionary = {}
+
+
+## Breaks a ground rock a ray hit. Returns where it was, or null.
+func break_rock(hit: Dictionary) -> Variant:
+	var body := hit.get("collider") as Node
+	if body == null:
+		return null
+	var chunk := body.get_parent() as TerrainChunk
+	if chunk == null or not chunk.is_props_body(body):
+		return null
+	var key := chunk.rock_key_from_hit(hit.get("shape", -1))
+	if key == "":
+		return null
+	var at := chunk.remove_rock(key)
+	_removed_rocks[key] = true
+	return at
+
+
+func is_rock_hit(hit: Dictionary) -> bool:
+	var body := hit.get("collider") as Node
+	if body == null:
+		return false
+	var chunk := body.get_parent() as TerrainChunk
+	return chunk != null and chunk.is_props_body(body) and chunk.rock_key_from_hit(hit.get("shape", -1)) != ""
 
 
 # ------------------------------------------------------------- grazing
@@ -604,6 +718,25 @@ func _set_water(cell: Vector3i, level: int) -> void:
 		_water_dirty[chunk_coord(Vector3(cell + d))] = true
 
 
+## A bucket scoops up a still block of water. Returns true if it did.
+func take_water(cell: Vector3i) -> bool:
+	if water_at(cell) != TerrainGenerator.WATER_SOURCE:
+		return false
+	_set_water(cell, 0)
+	_wake_water(cell)
+	return true
+
+
+## A water bucket pours a still block of water into an open space.
+func pour_water(cell: Vector3i) -> bool:
+	if is_solid_cell(cell) or build.has_piece(cell) or water_at(cell) == TerrainGenerator.WATER_SOURCE:
+		return false
+	_clear_plant(cell)
+	_set_water(cell, TerrainGenerator.WATER_SOURCE)
+	_wake_water(cell)
+	return true
+
+
 func _wake_water(cell: Vector3i) -> void:
 	_water_active[cell] = true
 	for d in [Vector3i.LEFT, Vector3i.RIGHT, Vector3i.UP, Vector3i.DOWN, Vector3i.FORWARD, Vector3i.BACK]:
@@ -717,6 +850,9 @@ func shake_tree(chunk: TerrainChunk, index: int, from: Vector3) -> String:
 	var apple_chance: float = { "apple_tree": 0.75, "oak": 0.12, "cherry": 0.05 }.get(species, 0.0)
 	if randf() < apple_chance:
 		drops[&"apples"] = randi_range(1, 2) if species == "apple_tree" else 1
+	# Now and then a sapling falls out too, like leaves in Minecraft.
+	if randf() < 0.2:
+		drops[StringName(species + "_sapling")] = 1
 	drop_items(drops, canopy, from, 1.6)
 	return ""
 
@@ -744,6 +880,8 @@ func chop_tree(chunk: TerrainChunk, index: int, from: Vector3) -> bool:
 			drops[&"apples"] = randi_range(1, 3)
 		elif species == "oak" and randf() < 0.25:
 			drops[&"apples"] = 1
+		if randf() < 0.75:
+			drops[StringName(species + "_sapling")] = randi_range(1, 2)
 		for item: StringName in drops:
 			for i in drops[item]:
 				var t := randf()

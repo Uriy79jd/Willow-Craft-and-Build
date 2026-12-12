@@ -308,5 +308,19 @@
    "attack_3.wav"
   ],
   "volume_db": -6
+ },
+ "bucket_fill": {
+  "files": [
+   "bucket_fill_1.wav",
+   "bucket_fill_2.wav"
+  ],
+  "volume_db": -5
+ },
+ "bucket_empty": {
+  "files": [
+   "bucket_empty_1.wav",
+   "bucket_empty_2.wav"
+  ],
+  "volume_db": -5
  }
 }

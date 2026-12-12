@@ -76,7 +76,7 @@ static func _register() -> void:
 	_add(&"iron_ore", { "name": "Iron ore", "kind": "resource", "tab": "nature" })
 	_add(&"gold_ore", { "name": "Gold ore", "kind": "resource", "tab": "nature" })
 	for plant: String in Plants.all():
-		_add(StringName(plant), { "name": Plants.NAMES[plant], "kind": "plant", "tab": "nature" })
+		_add(StringName(plant), { "name": Plants.display_name(plant), "kind": "plant", "tab": "nature" })
 	_add(&"stick_axe", { "name": "Stick axe", "kind": "axe", "level": 1, "tab": "tools" })
 	_add(&"sturdy_axe", { "name": "Sturdy axe", "kind": "axe", "level": 2, "tab": "tools" })
 	_add(&"wood_pickaxe", { "name": "Wooden pickaxe", "kind": "pickaxe", "level": 1, "tab": "tools" })
@@ -92,3 +92,5 @@ static func _register() -> void:
 	_add(&"raw_mutton", { "name": "Raw mutton", "kind": "resource", "tab": "nature" })
 	_add(&"leather", { "name": "Leather", "kind": "resource", "tab": "nature" })
 	_add(&"wool", { "name": "Wool", "kind": "resource", "tab": "nature" })
+	_add(&"bucket", { "name": "Bucket", "kind": "bucket", "tab": "tools" })
+	_add(&"water_bucket", { "name": "Water bucket", "kind": "bucket", "tab": "tools" })
