@@ -11,6 +11,9 @@ extends CanvasLayer
 
 signal jump_changed(pressed: bool)
 signal crouch_pressed
+signal save_and_quit
+## The crouch button going down and up (flying uses it as "hold to go down").
+signal crouch_held(down: bool)
 signal view_pressed
 signal menu_changed(open: bool)
 
@@ -53,7 +56,7 @@ var crafting: CraftingScreen
 func _ready() -> void:
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_root.theme = _make_theme()
+	_root.theme = make_theme()
 	add_child(_root)
 
 	touch = TouchControls.new()
@@ -277,7 +280,8 @@ func _build_buttons() -> void:
 
 	_crouch = _round_button("Crouch", 84)
 	_crouch.toggle_mode = true
-	_crouch.toggled.connect(func(_on: bool) -> void: crouch_pressed.emit())
+	_crouch.button_down.connect(func() -> void: crouch_held.emit(true))
+	_crouch.button_up.connect(func() -> void: crouch_held.emit(false))
 	_layer.add_child(_crouch)
 	_crouch.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
 	_crouch.offset_left = -112 - 100
@@ -483,6 +487,11 @@ func _build_menu() -> void:
 		aim_text.call())
 	aim_text.call()
 	box.add_child(aim)
+	var quit := _button("Save and quit to title", func() -> void:
+		toggle_menu()
+		save_and_quit.emit())
+	quit.focus_mode = Control.FOCUS_ALL
+	box.add_child(quit)
 	var help := Label.new()
 	help.text = "Controller (same buttons as Minecraft): left stick move, right stick look,\nA / Cross jump, RT / R2 break, LT / L2 place or use, LB / RB hotbar,\nY / Triangle inventory, X / Square crafting, B / Circle drop (and back in menus),\nL3 sprint, R3 sneak, D-pad up camera, Start / Options pause."
 	help.add_theme_font_size_override("font_size", 16)
@@ -537,7 +546,7 @@ func _refresh() -> void:
 		var inv_slot := _inv_hotbar.get_child(i) as Button
 		_show_item(inv_slot, Game.hotbar[i])
 		inv_slot.set_pressed_no_signal(i == Game.selected_slot)
-	_mode_button.text = "Switch to survival" if Game.is_creative() else "Switch to creative"
+	_mode_button.text = "Game mode: Creative (switch)" if Game.is_creative() else "Game mode: Survival (switch)"
 	_crouch.visible = true
 	if is_inventory_open():
 		_show_tab(_tab)
@@ -560,7 +569,7 @@ func _apply_safe_area() -> void:
 	_safe.add_theme_constant_override("margin_bottom", int(margin.w))
 
 
-func _make_theme() -> Theme:
+static func make_theme() -> Theme:
 	var theme := Theme.new()
 	theme.default_font_size = 21
 	for type in ["Button"]:
@@ -582,7 +591,7 @@ func _make_theme() -> Theme:
 	return theme
 
 
-func _box(color: Color, radius := 18) -> StyleBoxFlat:
+static func _box(color: Color, radius := 18) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
 	s.bg_color = color
 	s.set_corner_radius_all(radius)

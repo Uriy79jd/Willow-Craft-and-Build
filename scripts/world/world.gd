@@ -48,6 +48,29 @@ func _ready() -> void:
 	add_child(build)
 
 
+## Everything about this world that differs from what the seed makes, for saving.
+func save_state() -> Dictionary:
+	var pieces := {}
+	for cell: Vector3i in build.cells:
+		pieces[cell] = build.cells[cell]
+	return { "edits": _edits, "water": _water, "removed_trees": _removed_trees, "build": pieces }
+
+
+## Puts a saved world back. Call before the first chunks are made.
+func restore_state(data: Dictionary) -> void:
+	_edits = data.get("edits", {})
+	_water = data.get("water", {})
+	_removed_trees = data.get("removed_trees", {})
+	var pieces: Dictionary = data.get("build", {})
+	for cell: Vector3i in pieces:
+		build.cells[cell] = pieces[cell]
+		build._mark_dirty(cell)
+	# Water that was still moving starts again near its edges.
+	for chunk: Vector3i in _water:
+		for cell: Vector3i in (_water[chunk] as Dictionary):
+			_wake_water(cell)
+
+
 func chunk_coord(pos: Vector3) -> Vector3i:
 	return Vector3i(floori(pos.x / N), floori(pos.y / N), floori(pos.z / N))
 

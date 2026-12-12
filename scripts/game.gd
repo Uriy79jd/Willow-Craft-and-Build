@@ -51,6 +51,22 @@ func _fill_creative_bar() -> void:
 	hotbar_changed.emit()
 
 
+## Fresh state for a world that's starting or being opened.
+func reset_for_world(new_mode: int, items: Dictionary, bar: Array) -> void:
+	mode = new_mode as Mode
+	inventory = {}
+	for k in items:
+		inventory[StringName(k)] = int(items[k])
+	hotbar.fill(&"")
+	for i in mini(bar.size(), HOTBAR_SIZE):
+		hotbar[i] = StringName(bar[i])
+	selected_slot = 0
+	if is_creative():
+		_fill_creative_bar()
+	inventory_changed.emit()
+	hotbar_changed.emit()
+
+
 func is_creative() -> bool:
 	return mode == Mode.CREATIVE
 

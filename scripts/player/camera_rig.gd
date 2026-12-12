@@ -21,8 +21,9 @@ var distance := 4.5
 
 
 func look(relative: Vector2) -> void:
-	yaw -= relative.x * look_sensitivity
-	pitch = clampf(pitch - relative.y * look_sensitivity, -1.45, 1.35)
+	var k := look_sensitivity * float(Saves.settings.get("look_sensitivity", 1.0))
+	yaw -= relative.x * k
+	pitch = clampf(pitch - relative.y * k, -1.45, 1.35)
 
 
 func zoom(factor: float) -> void:

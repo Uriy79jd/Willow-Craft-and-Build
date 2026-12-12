@@ -22,6 +22,8 @@ var sprinting := false
 var crouching := false
 ## Creative mode only: double-tap Jump to fly, Jump to go up, Crouch to go down.
 var flying := false
+## Held down while flying: go down (only while the button is held).
+var descending := false
 ## Hop up one-block steps by walking into them (touch only).
 var auto_jump := true
 @export var sprint_speed := 6.6
@@ -57,6 +59,8 @@ func jump() -> void:
 
 func toggle_fly() -> void:
 	flying = Game.is_creative() and not flying
+	crouching = false
+	descending = false
 	velocity.y = 0.0
 
 
@@ -104,7 +108,11 @@ func _physics_process(delta: float) -> void:
 		flying = false
 	var swimming := not flying and world != null and world.is_water(global_position + Vector3.UP * 0.5)
 	var jumping := not Game.ui_open and (_want_jump or jump_held or Input.is_action_pressed("jump"))
-	if input.length() < 0.3:
+	# Like Minecraft on a phone or console: a small push walks, pushing the
+	# stick all the way forward runs. Ease off and you're back to walking.
+	if input.length() > 0.92 and input.y < -0.7 and not crouching:
+		sprinting = true
+	elif input.length() < 0.6 or input.y > -0.3:
 		sprinting = false
 	var speed := walk_speed
 	if flying:
@@ -120,11 +128,12 @@ func _physics_process(delta: float) -> void:
 		var rise := 0.0
 		if jumping:
 			rise += 1.0
-		if crouching:
+		if descending:
 			rise -= 1.0
 		velocity.y = move_toward(velocity.y, rise * fly_speed * 0.8, acceleration * 2.0 * delta)
-		if is_on_floor() and crouching:
+		if is_on_floor() and descending:
 			flying = false
+			descending = false
 	elif swimming:
 		# Like Minecraft: you slowly sink, and hold Jump to swim up. At the edge,
 		# Jump climbs you out onto the bank.

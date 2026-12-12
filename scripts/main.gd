@@ -31,10 +31,23 @@ var _last_jump := -10.0
 var _touch_move := Vector2.ZERO
 
 
+const AUTOSAVE_EVERY := 45.0
+var _autosave_timer := 0.0
+
+
 func _ready() -> void:
 	var spawn := world.generator.find_spawn()
+	var saved: Dictionary = Saves.pending
+	Saves.pending = {}
+	if not saved.is_empty():
+		world.restore_state(saved)
+		if saved.has("player"):
+			spawn = saved["player"]
 	world.generate_now(spawn, 1)
 	player.global_position = spawn + Vector3.UP * 0.1
+	if saved.has("yaw"):
+		camera.yaw = saved["yaw"]
+	player.flying = saved.get("flying", false) and Game.is_creative()
 	player.camera = camera
 	player.world = world
 	world.focus = player
@@ -65,17 +78,43 @@ func _ready() -> void:
 		player.jump_held = pressed
 		if pressed:
 			_on_jump_pressed())
-	hud.crouch_pressed.connect(_toggle_crouch)
+	hud.crouch_held.connect(_on_crouch_held)
 	hud.view_pressed.connect(camera.toggle_view)
 	hud.menu_changed.connect(func(open: bool) -> void:
 		if open:
 			_end_hold()
 			player.move_input = Vector2.ZERO
-			player.jump_held = false)
+			player.jump_held = false
+			player.descending = false)
 	Game.mode_changed.connect(func(_m: Game.Mode) -> void:
 		if not Game.is_creative():
 			player.flying = false)
-	hud.show_toast("Point the + at a tree and tap to shake it. Hold to dig.")
+	hud.save_and_quit.connect(save_and_quit)
+	if saved.is_empty():
+		hud.show_toast("Point the + at a tree and tap to shake it. Hold to dig.")
+
+
+## Saves the world now (does nothing for an unsaved test world).
+func save_world() -> void:
+	var state := world.save_state()
+	state["player"] = player.global_position
+	state["yaw"] = camera.yaw
+	state["flying"] = player.flying
+	Saves.save_current(state)
+
+
+func save_and_quit() -> void:
+	save_world()
+	Saves.current_id = ""
+	get_tree().change_scene_to_file("res://scenes/title.tscn")
+
+
+func _notification(what: int) -> void:
+	# The phone can close the app any time it's in the background, so save
+	# whenever it goes there, like Minecraft does.
+	if what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_CLOSE_REQUEST]:
+		if is_inside_tree() and world != null and world.build != null:
+			save_world()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -88,7 +127,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("jump"):
 		_on_jump_pressed()
 	elif event.is_action_pressed("crouch"):
-		_toggle_crouch()
+		_on_crouch_held(true)
+	elif event.is_action_released("crouch"):
+		_on_crouch_held(false)
 	elif event.is_action_pressed("sprint"):
 		player.sprinting = true
 	elif event.is_action_pressed("toggle_view"):
@@ -109,6 +150,10 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
+	_autosave_timer += delta
+	if _autosave_timer >= AUTOSAVE_EVERY:
+		_autosave_timer = 0.0
+		save_world()
 	if hud.is_blocking():
 		_outline.visible = false
 		_crack.visible = false
@@ -403,11 +448,28 @@ func _on_jump_pressed() -> void:
 	var now := Time.get_ticks_msec() / 1000.0
 	if Game.is_creative() and now - _last_jump < DOUBLE_TAP:
 		player.toggle_fly()
+		hud.set_crouching(false)
 		hud.show_toast("Flying" if player.flying else "Walking")
 		_last_jump = -10.0
 		return
 	_last_jump = now
 	player.jump()
+
+
+## Crouch (R3, Shift or the button): on the ground it toggles sneaking, like
+## Minecraft on a console. While flying it only takes you down while held.
+func _on_crouch_held(down: bool) -> void:
+	if player.flying:
+		player.descending = down
+		if player.crouching:
+			player.crouching = false
+		hud.set_crouching(down)
+		return
+	player.descending = false
+	if down:
+		_toggle_crouch()
+	else:
+		hud.set_crouching(player.crouching)
 
 
 func _toggle_crouch() -> void:
