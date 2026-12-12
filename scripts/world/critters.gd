@@ -42,28 +42,39 @@ func _on_chunk_loaded(coord: Vector3i) -> void:
 		var xform := chunk.tree_world_transform(i)
 		if xform.origin.distance_to(world.focus.global_position if world.focus else xform.origin) > HIVE_RANGE:
 			continue
-		_add_hive(key, xform)
+		_add_hive(key, xform, tree["kind"])
 
 
-func _add_hive(key: String, xform: Transform3D) -> void:
-	var s := xform.basis.get_scale().y
-	# Hanging under the canopy, out from the trunk on its own side.
-	var side := xform.basis.x.normalized()
-	if absi(hash(key + "s")) % 2 == 0:
-		side = -side
-	var at := xform.origin + Vector3.UP * (2.15 * s) + side * (0.75 * s)
+func _add_hive(key: String, xform: Transform3D, kind := "") -> void:
+	# Grown round one of the tree's own main branches, where it runs level.
+	var spot := TreeBuilder.hive_spot(kind) if kind != "" else []
+	var at: Vector3
+	var along := xform.basis.x.normalized()
+	if spot.is_empty():
+		var s := xform.basis.get_scale().y
+		at = xform.origin + Vector3.UP * (2.15 * s) + along * (0.75 * s)
+	else:
+		at = xform * (spot[0] as Vector3)
+		along = xform.basis * (spot[1] as Vector3)
+		# Sit a touch low, so the branch runs through the hive's top.
+		at -= Vector3.UP * (spot[2] as float) * xform.basis.get_scale().y * 0.25
+	along.y = 0.0
+	if along.length() < 0.01:
+		along = Vector3.RIGHT
 	var hive := Beehive.new()
 	hive.key = key
 	hive.critters = self
 	add_child(hive)
 	hive.global_position = at
+	# The model's branch runs along its X axis.
+	hive.rotation.y = atan2(-along.z, along.x)
 	_hives[key] = hive
 	for i in BEES_PER_HIVE:
 		var bee := Bee.new()
 		bee.hive = hive
 		bee.world = world
 		add_child(bee)
-		bee.global_position = at + Vector3(randf_range(-1, 1), randf_range(-0.6, 0.4), randf_range(-1, 1))
+		bee.global_position = at + Vector3(randf_range(-1, 1), randf_range(-0.9, 0.0), randf_range(-1, 1))
 		hive.bees.append(bee)
 
 

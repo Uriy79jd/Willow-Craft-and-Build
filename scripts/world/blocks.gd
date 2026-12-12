@@ -225,12 +225,14 @@ static func _metal(color: Color, roughness: float) -> StandardMaterial3D:
 ## are our own detailed models; plain shapes are soft rounded boxes.
 ## `joined` (full blocks only) says which sides touch another block, so the
 ## edges between neighbours stay square and only the outside is rounded.
-static func mesh(item_id: StringName, joined := 0, shape := "") -> ArrayMesh:
-	var key := "%s#%d#%s" % [item_id, joined, shape]
+## `flat` says which sides touch any other piece: those edges stay square too
+## (their faces are still drawn), so slabs and stairs close up against walls.
+static func mesh(item_id: StringName, joined := 0, shape := "", flat := 0) -> ArrayMesh:
+	var key := "%s#%d#%s#%d" % [item_id, joined, shape, flat]
 	if _meshes.has(key):
 		return _meshes[key]
 	var model := model_mesh(item_id) if shape == "" else null
-	_meshes[key] = model if model != null else build_mesh(item_id, true, joined, shape)
+	_meshes[key] = model if model != null else build_mesh(item_id, true, joined, shape, flat)
 	return _meshes[key]
 
 
@@ -292,7 +294,7 @@ static func is_full_block(item_id: StringName) -> bool:
 
 
 ## Builds an item's model from scratch (tools/bake_models.gd saves these).
-static func build_mesh(item_id: StringName, bake := true, joined := 0, shape := "") -> ArrayMesh:
+static func build_mesh(item_id: StringName, bake := true, joined := 0, shape := "", flat := 0) -> ArrayMesh:
 	var item := Items.get_item(item_id)
 	var kit := ModelKit.new()
 	kit.bake = bake
@@ -313,8 +315,25 @@ static func build_mesh(item_id: StringName, bake := true, joined := 0, shape := 
 			var r := minf(0.028, minf(size.x, minf(size.y, size.z)) * 0.18)
 			if key.begins_with("glass"):
 				r = 0.006
-			kit.box(key, size, b[1], r, -1, true, joined)
+			kit.box(key, size, b[1], r, -1, true, joined, _box_flat(size, b[1], flat))
 	return kit.commit(surface_material)
+
+
+## The sides of one box (in the piece's own space, cell from y 0 to 1 and
+## -0.5 to 0.5 across) that lie on the cell's edge where `flat` says another
+## piece is. Sides inside the cell, like a slab's top, keep their rounding.
+static func _box_flat(size: Vector3, center: Vector3, flat: int) -> int:
+	if flat == 0:
+		return 0
+	var out := 0
+	var lo := Vector3(-0.5, 0.0, -0.5)
+	var hi := Vector3(0.5, 1.0, 0.5)
+	for a in 3:
+		if flat & (1 << (a * 2)) and absf(center[a] - size[a] * 0.5 - lo[a]) < 0.002:
+			out |= 1 << (a * 2)
+		if flat & (1 << (a * 2 + 1)) and absf(center[a] + size[a] * 0.5 - hi[a]) < 0.002:
+			out |= 1 << (a * 2 + 1)
+	return out
 
 
 ## Our own box with softly bevelled edges, so blocks catch a little light along

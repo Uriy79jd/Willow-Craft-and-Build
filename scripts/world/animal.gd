@@ -45,6 +45,10 @@ var _age := randf() * 100.0
 var _last_pos := Vector3.ZERO
 var _stuck := 0.0
 var _has_eaten := false
+## Like Minecraft: an animal calls out now and then (a moo, an oink, a baa),
+## and its hooves patter softly as it walks.
+var _say_left := randf_range(3.0, 20.0)
+var _walked := 0.0
 
 static var _flash_mat: StandardMaterial3D
 
@@ -107,7 +111,17 @@ func hurt(damage: float, from: Vector3) -> bool:
 	away.y = 0.0
 	away = away.normalized() if away.length() > 0.01 else Vector3.FORWARD
 	velocity = away * 5.0 + Vector3.UP * 4.2
-	Sound.play(&"grass_step", global_position + Vector3.UP * 0.6, 2.0, 0.08, 0.6)
+	var mouth := global_position + Vector3.UP * 0.8
+	Sound.play(&"attack", mouth, 0.0, 0.08)
+	if health <= 0.0:
+		# Like Minecraft: the pig has its own last squeal, the others their hurt cry, a bit low.
+		if species == "pig":
+			Sound.play(&"pig_death", mouth, 0.0, 0.05)
+		else:
+			Sound.play(StringName(species + "_hurt"), mouth, 0.0, 0.05, 0.85)
+	else:
+		Sound.play(StringName(species + "_hurt"), mouth, 0.0, 0.1)
+		_say_left = randf_range(4.0, 12.0)
 	if health <= 0.0:
 		_die(away)
 	else:
@@ -228,6 +242,7 @@ func _physics_process(delta: float) -> void:
 		velocity.y = 6.4
 	# Walking into nothing for a while: give up and do something else.
 	var moved := (global_position - _last_pos).length()
+	_voice_and_steps(delta, moved, on_ground)
 	_last_pos = global_position
 	if want.length() > 0.1 and moved < delta * 0.2:
 		_stuck += delta
@@ -240,6 +255,19 @@ func _physics_process(delta: float) -> void:
 		_heading = lerp_angle(_heading, atan2(-want.x, -want.z), clampf(delta * 6.0, 0.0, 1.0))
 		rotation.y = _heading
 	_animate(delta)
+
+
+func _voice_and_steps(delta: float, moved: float, on_ground: bool) -> void:
+	_say_left -= delta
+	if _say_left <= 0.0:
+		# Minecraft's animals call every 4 s at the soonest, about every 10-20 s.
+		_say_left = randf_range(8.0, 22.0)
+		Sound.play(StringName(species + "_say"), global_position + Vector3.UP * 0.8, 0.0, 0.1)
+	if on_ground and moved > 0.0:
+		_walked += moved
+		if _walked > 1.3:
+			_walked = 0.0
+			Sound.play(&"hoof_step", global_position, 0.0, 0.1, 0.9 if species == "cow" else 1.05)
 
 
 ## Eats the grass under its nose: tall grass gets shorter, short grass goes,

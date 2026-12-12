@@ -233,6 +233,80 @@
    "bee_buzz_2.wav",
    "bee_buzz_3.wav"
   ],
+  "volume_db": -14
+ },
+ "cow_say": {
+  "files": [
+   "cow_say_1.wav",
+   "cow_say_2.wav",
+   "cow_say_3.wav",
+   "cow_say_4.wav"
+  ],
+  "volume_db": -4
+ },
+ "cow_hurt": {
+  "files": [
+   "cow_hurt_1.wav",
+   "cow_hurt_2.wav",
+   "cow_hurt_3.wav"
+  ],
+  "volume_db": 0
+ },
+ "pig_say": {
+  "files": [
+   "pig_say_1.wav",
+   "pig_say_2.wav",
+   "pig_say_3.wav",
+   "pig_say_4.wav"
+  ],
+  "volume_db": -3
+ },
+ "pig_hurt": {
+  "files": [
+   "pig_hurt_1.wav",
+   "pig_hurt_2.wav",
+   "pig_hurt_3.wav"
+  ],
+  "volume_db": 0
+ },
+ "pig_death": {
+  "files": [
+   "pig_death_1.wav",
+   "pig_death_2.wav"
+  ],
+  "volume_db": 0
+ },
+ "sheep_say": {
+  "files": [
+   "sheep_say_1.wav",
+   "sheep_say_2.wav",
+   "sheep_say_3.wav"
+  ],
+  "volume_db": -4
+ },
+ "sheep_hurt": {
+  "files": [
+   "sheep_hurt_1.wav",
+   "sheep_hurt_2.wav",
+   "sheep_hurt_3.wav"
+  ],
+  "volume_db": 0
+ },
+ "hoof_step": {
+  "files": [
+   "hoof_step_1.wav",
+   "hoof_step_2.wav",
+   "hoof_step_3.wav",
+   "hoof_step_4.wav"
+  ],
+  "volume_db": -12
+ },
+ "attack": {
+  "files": [
+   "attack_1.wav",
+   "attack_2.wav",
+   "attack_3.wav"
+  ],
   "volume_db": -6
  }
 }

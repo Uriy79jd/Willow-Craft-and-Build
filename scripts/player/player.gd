@@ -5,9 +5,20 @@ extends CharacterBody3D
 
 @export var walk_speed := 4.6
 @export var acceleration := 16.0
-@export var jump_velocity := 5.4
+## Minecraft's jump: up 0.42 blocks a tick, then every tick gravity takes 0.08
+## and the air keeps 98% (see _fall). That's a hop 1.25 blocks high and just
+## over half a second in the air, snappy rather than floaty.
+@export var jump_velocity := 9.0
+const FALL_GRAVITY := 32.0
+const AIR_DRAG_PER_TICK := 0.98
+## In the air you keep your momentum and can only steer a little, like Minecraft.
+const AIR_GRIP := 0.25
+## Jumping while running gives a little push forward, like a sprint jump.
+const SPRINT_JUMP_BOOST := 1.6
 @export var step_height := 0.55
-@export var eye_height := 1.15
+## Minecraft sizes: 1.8 m tall, 0.6 m wide, eyes at 1.62 m.
+const HEIGHT := 1.8
+@export var eye_height := 1.62
 
 ## Set by the camera: which way we look, and whether we're in first person.
 var face_yaw := 0.0
@@ -46,6 +57,8 @@ func _ready() -> void:
 	model = CharacterModel.new()
 	model.name = "Character"
 	visual.add_child(model)
+	# The model is drawn 32 Minecraft pixels tall; grow it to a full 1.8 m.
+	visual.scale = Vector3.ONE * (HEIGHT / CharacterModel.MODEL_HEIGHT)
 	model.set_kind(CharacterModel.chosen())
 	Saves.settings_changed.connect(_on_settings_changed)
 
@@ -154,6 +167,8 @@ func _physics_process(delta: float) -> void:
 	# Just after a knock (a bee sting) you slide back before you can steer again.
 	_knock_left -= delta
 	var grip := acceleration * (0.15 if _knock_left > 0.0 else 1.0)
+	if not is_on_floor() and not flying and not swimming:
+		grip *= AIR_GRIP
 	velocity.x = move_toward(velocity.x, target_velocity.x, grip * delta)
 	velocity.z = move_toward(velocity.z, target_velocity.z, grip * delta)
 	if flying:
@@ -173,9 +188,13 @@ func _physics_process(delta: float) -> void:
 		if jumping and is_on_wall() and dir.length() > 0.1:
 			velocity.y = maxf(velocity.y, 4.2)
 	elif not is_on_floor():
-		velocity.y -= _gravity * delta
+		_fall(delta)
 	elif jumping:
 		velocity.y = jump_velocity
+		if sprinting and dir.length() > 0.1:
+			var push := dir.normalized() * SPRINT_JUMP_BOOST
+			velocity.x += push.x
+			velocity.z += push.z
 	if not jumping or not swimming:
 		_want_jump = false
 	if flying:
@@ -188,6 +207,12 @@ func _physics_process(delta: float) -> void:
 	_auto_jump(dir)
 	_check_stuck(delta)
 	_animate(delta)
+
+
+## Minecraft's falling, smoothed over our frames: gravity of 0.08 blocks a
+## tick per tick, then 2% air drag each tick (so a long fall tops out).
+func _fall(delta: float) -> void:
+	velocity.y = (velocity.y - FALL_GRAVITY * delta) * pow(AIR_DRAG_PER_TICK, delta * 20.0)
 
 
 ## Crouching keeps you from walking off an edge, like sneaking in Minecraft:
@@ -277,8 +302,12 @@ func _water_sounds(swimming: bool, delta: float) -> void:
 ## A landing thump on whatever's underfoot after a fall.
 func _landing_sound() -> void:
 	var on_floor := is_on_floor()
-	if on_floor and not _was_on_floor and _fall_speed > 6.0 and not _was_swimming:
-		Sound.block(_ground_group(), &"land", global_position, clampf(_fall_speed - 12.0, -6.0, 2.0))
+	if on_floor and not _was_on_floor and not _was_swimming:
+		# Like Minecraft: a hop lands with a footstep, a real drop with a thump.
+		if _fall_speed > 13.0:
+			Sound.block(_ground_group(), &"land", global_position, clampf(_fall_speed - 18.0, -6.0, 2.0))
+		elif _fall_speed > 3.0:
+			Sound.block(_ground_group(), &"step", global_position, 0.0)
 	if not on_floor:
 		_fall_speed = maxf(-velocity.y, 0.0)
 	_was_on_floor = on_floor

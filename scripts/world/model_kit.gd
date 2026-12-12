@@ -66,7 +66,10 @@ func _tri(p: Dictionary, a: int, b: int, c: int) -> void:
 ## touch a neighbouring block (bit 0 -X, 1 +X, 2 -Y, 3 +Y, 4 -Z, 5 +Z): edges
 ## along those sides stay square so neighbours join seamlessly, and the face
 ## itself is left out because nobody can see it.
-func box(key: String, size: Vector3, center: Vector3, radius := 0.02, segments := -1, casts := true, joined := 0) -> void:
+## joined: sides that touch another full block (squared off and not drawn).
+## flat: sides that touch some other piece (squared off but still drawn), so
+## no rounded groove or slit opens up where two pieces meet.
+func box(key: String, size: Vector3, center: Vector3, radius := 0.02, segments := -1, casts := true, joined := 0, flat := 0) -> void:
 	var h := size * 0.5
 	var r := clampf(radius, 0.0, minf(h.x, minf(h.y, h.z)) - 0.0005)
 	r = maxf(r, 0.0)
@@ -74,10 +77,11 @@ func box(key: String, size: Vector3, center: Vector3, radius := 0.02, segments :
 		segments = 0 if r <= 0.0 else (2 if r < 0.012 else 3)
 	var lo := -h + Vector3.ONE * r
 	var hi := h - Vector3.ONE * r
+	var square := joined | flat
 	for a in 3:
-		if joined & (1 << (a * 2)):
+		if square & (1 << (a * 2)):
 			lo[a] = -h[a]
-		if joined & (1 << (a * 2 + 1)):
+		if square & (1 << (a * 2 + 1)):
 			hi[a] = h[a]
 	var shape := _begin_shape(key, AABB(center - h, size), casts)
 	var p := _part(key)

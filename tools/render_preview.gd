@@ -282,6 +282,46 @@ func _blocks(scene: Node3D) -> void:
 				cam.fov = 42
 				cam.position = Vector3(-0.2, 5.2, 6.4)
 				cam.look_at(Vector3(-0.2, 0.2, -1.4))
+			"slab_seams":
+				# Plank slabs beside plank stairs and a plank wall, on white
+				# concrete, close up: the seams between them must be closed.
+				var grid := BuildGrid.new()
+				grid.name = "Grid"
+				stage.add_child(grid)
+				for x in range(-3, 4):
+					for z in range(-3, 3):
+						grid.place(Vector3i(x, -1, z), &"concrete_block", 0)
+				for x in range(-3, 4):
+					grid.place(Vector3i(x, 0, -3), &"planks_block", 0)
+					grid.place(Vector3i(x, 1, -3), &"planks_block", 0)
+				for z in range(-2, 2):
+					grid.place(Vector3i(-2, 0, z), &"planks_stairs", 1)
+				for x in range(-1, 3):
+					for z in range(-2, 1):
+						grid.place(Vector3i(x, 0, z), &"planks_slab", 0)
+				# A wall resting on a post over an open gap, with upper slabs
+				# touching it only along an edge.
+				for x in range(4, 8):
+					grid.place(Vector3i(x, 1, -3), &"planks_block", 0)
+					grid.place(Vector3i(x, 0, -2), &"planks_slab", 0, true)
+				grid.place(Vector3i(7, 0, -3), &"planks_block", 0)
+				cam.fov = 50
+				cam.position = Vector3(0.2, 1.75, 0.4)
+				cam.look_at(Vector3(-0.6, 0.6, -2.2))
+			"corner_gap":
+				# Two concrete walls meeting at a corner with the corner block left
+				# out: the blocks only touch along an edge, which must stay closed.
+				var grid := BuildGrid.new()
+				grid.name = "Grid"
+				stage.add_child(grid)
+				for y in 4:
+					for x in range(1, 4):
+						grid.place(Vector3i(x, y, 0), &"concrete_block", 0)
+					for z in range(-3, 0):
+						grid.place(Vector3i(0, y, z), &"concrete_block", 0)
+				cam.fov = 50
+				cam.position = Vector3(-2.6, 2.2, 3.4)
+				cam.look_at(Vector3(1.0, 1.8, 0.0))
 			"table":
 				for x in range(-2, 3):
 					for z in range(-2, 3):

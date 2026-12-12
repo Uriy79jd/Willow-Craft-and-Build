@@ -345,17 +345,211 @@ def ui_click(rng):
 
 
 def door_open(rng):
-    t = t_axis(0.45)
-    latch = click(t, rng, 0, 0.004, 1500, 8000, 0.7)
-    pitch = rng.uniform(300, 380) * (1 + 0.3 * t)
-    pulses = band((np.sin(np.cumsum(2 * np.pi * pitch / RATE)) > 0.96).astype(float), 300, 4000)
-    creak = pulses * env(np.maximum(t - 0.05, 0), 0.04, 0.15) * (t >= 0.05) * 0.5
-    return latch + creak + knock(t, rng, 0.0, 240, 8, 0.03, 0.4)
+    """A wooden door swinging open, Minecraft style: the latch lifts with a small
+    metal tick, the hinge gives a short dry wooden creak, and the door knocks
+    softly as it stops. Short (under half a second) and close up."""
+    t = t_axis(0.5)
+    out = latch(t, rng, 0.0, 0.35)
+    out += creak(t, rng, 0.03, 0.26, rng.uniform(55, 70), rng.uniform(95, 120), 0.8)
+    f = rng.uniform(160, 200)
+    out += knock(t, rng, 0.27, f, 8, 0.05, 0.35) + knock(t, rng, 0.27, f * 2.3, 7, 0.03, 0.18)
+    return room(out, rng, 0.12, 0.08)
 
 
 def door_close(rng):
-    t = t_axis(0.35)
-    return knock(t, rng, 0.0, 170, 9, 0.06, 1.0) + thud(t, rng, 0, 0.05, 0.8) + click(t, rng, 0.015, 0.004, 1800, 8000, 0.4)
+    """A wooden door shutting: a solid, hollow wooden thump with a little
+    rattle, and the latch clicking home right after."""
+    t = t_axis(0.4)
+    f = rng.uniform(120, 150)
+    out = knock(t, rng, 0.0, f, 7, 0.09, 1.0) + knock(t, rng, 0.0, f * 2.2, 8, 0.05, 0.55)
+    out += knock(t, rng, 0.0, f * 3.9, 7, 0.025, 0.25) + thud(t, rng, 0.0, 0.05, 0.8, 50, 260)
+    out += knock(t, rng, rng.uniform(0.028, 0.04), f * 1.1, 8, 0.03, 0.25)
+    out += latch(t, rng, rng.uniform(0.012, 0.02), 0.5)
+    return room(out, rng, 0.12, 0.08)
+
+
+def latch(t, rng, at, amp):
+    """A small metal latch: a bright tick with two short metal rings."""
+    tt = np.maximum(t - at, 0)
+    ring = modes(tt, rng, [rng.uniform(2900, 3300), rng.uniform(4600, 5200)], [0.012, 0.008], [0.5, 0.3]) * (t >= at)
+    return (click(t, rng, at, 0.002, 2000, 9000, 1.0) + ring) * amp
+
+
+def creak(t, rng, at, length, rate0, rate1, amp):
+    """A dry wooden creak: the hinge sticks and slips, each slip a tiny knock
+    through the door's wooden body, faster as it gives."""
+    exc = np.zeros_like(t)
+    time = at
+    while time < at + length:
+        u = (time - at) / length
+        rate = rate0 + (rate1 - rate0) * u
+        k = int(time * RATE)
+        if k < len(t):
+            exc[k] += np.sin(np.pi * u) ** 0.6 * rng.uniform(0.5, 1.0)
+        time += 1.0 / rate * rng.uniform(0.85, 1.15)
+    body = resonator(exc, rng.uniform(380, 460), 7) * 6 + resonator(exc, rng.uniform(950, 1150), 6) * 4 \
+        + resonator(exc, rng.uniform(2100, 2500), 5) * 2
+    return band(body, 150, 5000) * amp
+
+
+# ------------------------------------------------------------------ critters
+
+def bee_buzz(rng):
+    """A bumblebee drifting past your ear: soft wing hum, no harsh edges. It
+    swells and fades like something flying by, with a gentle pitch drop as it
+    passes (Doppler), and wobbles a little as it flies. Played very quietly
+    and only within a few blocks."""
+    dur = rng.uniform(1.3, 1.7)
+    t = t_axis(dur)
+    u = t / dur
+    f0 = rng.uniform(150, 175) * (1 + 0.03 * np.tanh((0.5 - u) * 6))
+    wobble = band(rng.standard_normal(len(t)), 0, 6, 1.0)
+    wobble /= np.max(np.abs(wobble)) + 1e-9
+    f0 = f0 * (1 + 0.015 * wobble)
+    phase = np.cumsum(f0 / RATE)
+    # Wing beats: a soft, rounded pulse rather than a sharp saw.
+    wings = np.sin(2 * np.pi * phase) + 0.5 * np.sin(4 * np.pi * phase + 0.6) + 0.22 * np.sin(6 * np.pi * phase + 1.1) \
+        + 0.1 * np.sin(8 * np.pi * phase + 2.0)
+    air = band(rng.standard_normal(len(t)), 200, 1800) * 0.05
+    hum = band(wings + air, 90, 2600)
+    hum = tilt(hum, -3)
+    swell = np.sin(np.pi * u) ** 1.6 * (1 + 0.15 * wobble)
+    return hum * swell
+
+
+def voice(t, rng, f0, formants, rough=0.0, breath=0.05):
+    """An animal's voice: a pulse at f0 (Hz, per sample) shaped by the mouth's
+    resonances. formants: [(freq, q, gain)]. rough adds a growl (pulses every
+    other cycle), breath a bit of air."""
+    jitter = band(rng.standard_normal(len(t)), 0, 30, 1.0)
+    jitter /= np.max(np.abs(jitter)) + 1e-9
+    phase = np.cumsum(f0 * (1 + 0.012 * jitter) / RATE)
+    src = 2 * (phase % 1.0) - 1
+    src = band(src, 0, 4500)
+    if rough:
+        src *= 1 + rough * np.sign(np.sin(np.pi * phase))
+    src += band(rng.standard_normal(len(t)), 300, 5000) * breath
+    out = np.zeros_like(t)
+    for f, q, g in formants:
+        out += resonator(src, f, q) * g
+    return out
+
+
+def glide(t, points):
+    """A smooth line through (time, value) points."""
+    xs, ys = zip(*points)
+    return np.interp(t, xs, ys)
+
+
+def cow_say(rng):
+    """A long, warm moo: lips closed (mmm), opening to a round 'ooo', pitch
+    rising a little and sinking as it trails off."""
+    dur = rng.uniform(1.2, 1.6)
+    t = t_axis(dur)
+    base = rng.uniform(88, 104)
+    f0 = glide(t, [(0, base * 0.95), (dur * 0.3, base * 1.25), (dur * 0.7, base * 1.1), (dur, base * 0.8)])
+    open_ = np.clip((t - 0.15) / 0.3, 0, 1)
+    closed = voice(t, rng, f0, [(230, 4, 3.0), (900, 6, 0.3)], 0.0, 0.02)
+    mouth = voice(t, rng, f0, [(420, 5, 3.0), (820, 6, 2.0), (2400, 8, 0.4)], 0.0, 0.04)
+    out = closed * (1 - open_) + mouth * open_
+    return room(out * env(t, 0.12, dur * 0.9) * np.clip((dur - t) / 0.25, 0, 1), rng, 0.2, 0.1)
+
+
+def cow_hurt(rng):
+    """A short, startled moo, higher and sharper than its call."""
+    dur = rng.uniform(0.45, 0.6)
+    t = t_axis(dur)
+    base = rng.uniform(135, 160)
+    f0 = glide(t, [(0, base), (0.1, base * 1.15), (dur, base * 0.75)])
+    out = voice(t, rng, f0, [(500, 5, 3.0), (950, 6, 2.2), (2500, 8, 0.6)], 0.15, 0.08)
+    return room(out * env(t, 0.02, dur * 0.6), rng, 0.15, 0.08)
+
+
+def _grunt(t, rng, at, length, base, squeal=False):
+    tt = t - at
+    on = (tt >= 0) & (tt < length)
+    if squeal:
+        f0 = np.interp(tt, [0, length * 0.3, length], [base, base * 1.3, base * 0.8])
+        form = [(950, 5, 2.5), (1900, 6, 2.0), (3000, 7, 0.8)]
+        rough, breath = 0.1, 0.12
+    else:
+        f0 = np.interp(tt, [0, length * 0.4, length], [base, base * 1.1, base * 0.85])
+        form = [(560, 4, 3.0), (1250, 5, 1.6), (2600, 6, 0.5)]
+        rough, breath = 0.6, 0.25
+    v = voice(t, rng, np.maximum(f0, 40), form, rough, breath)
+    shape = np.where(on, np.sin(np.pi * np.clip(tt / length, 0, 1)) ** 0.7, 0)
+    return v * shape
+
+
+def pig_say(rng):
+    """Oink: one to three quick, snorty nasal grunts."""
+    t = t_axis(0.8)
+    base = rng.uniform(110, 135)
+    out = np.zeros_like(t)
+    at = 0.0
+    for i in range(rng.integers(1, 4)):
+        length = rng.uniform(0.12, 0.2)
+        out += _grunt(t, rng, at, length, base * rng.uniform(0.95, 1.1))
+        at += length + rng.uniform(0.04, 0.08)
+    return room(out, rng, 0.15, 0.08)
+
+
+def pig_hurt(rng):
+    """A short squeal."""
+    t = t_axis(0.45)
+    return room(_grunt(t, rng, 0.0, rng.uniform(0.28, 0.38), rng.uniform(420, 520), True), rng, 0.15, 0.08)
+
+
+def pig_death(rng):
+    """A longer squeal that falls away."""
+    t = t_axis(0.9)
+    return room(_grunt(t, rng, 0.0, rng.uniform(0.65, 0.8), rng.uniform(380, 450), True), rng, 0.2, 0.1)
+
+
+def _baa(t, rng, length, base, tremble):
+    f0 = glide(t, [(0, base * 0.9), (0.06, base * 1.05), (length, base * 0.88)])
+    f0 = f0 * (1 + tremble * np.sin(2 * np.pi * rng.uniform(7.5, 9.5) * t))
+    b = np.clip((t - 0.03) / 0.06, 0, 1)
+    closed = voice(t, rng, f0, [(300, 4, 2.0)], 0.0, 0.02)
+    open_ = voice(t, rng, f0, [(720, 5, 3.0), (1450, 6, 2.2), (2700, 7, 0.8)], 0.05, 0.06)
+    out = closed * (1 - b) + open_ * b
+    shake = 1 + 0.35 * np.sin(2 * np.pi * rng.uniform(7.5, 9.5) * t)
+    return out * shake * env(t, 0.02, length * 0.7) * np.clip((length - t) / 0.12, 0, 1)
+
+
+def sheep_say(rng):
+    """Baa: a bleat that trembles, opening from a soft 'b' to 'aa'."""
+    length = rng.uniform(0.65, 0.9)
+    t = t_axis(length)
+    return room(_baa(t, rng, length, rng.uniform(250, 300), 0.06), rng, 0.15, 0.08)
+
+
+def sheep_hurt(rng):
+    """A short, high, startled bleat."""
+    length = rng.uniform(0.35, 0.45)
+    t = t_axis(length)
+    return room(_baa(t, rng, length, rng.uniform(330, 380), 0.08), rng, 0.15, 0.08)
+
+
+def hoof_step(rng):
+    """A hoof on soft ground: a dull thump and a little crunch of grass."""
+    t = t_axis(0.18)
+    return thud(t, rng, 0.0, 0.03, 1.0, 50, 260) + crunch(t, rng, 0.003, 60, 0.05, 1200, 5000, (0.0006, 0.002), 0.12)
+
+
+def attack(rng):
+    """Your arm swinging and landing a hit, like Minecraft's attack sound: a
+    short whoosh and a soft, padded thump."""
+    t = t_axis(0.25)
+    u = np.clip(t / 0.12, 0, 1)
+    sweep = np.zeros_like(t)
+    whoosh = rng.standard_normal(len(t))
+    for lo, hi, a, b in [(300, 900, 0.0, 0.5), (700, 1800, 0.3, 0.8), (1400, 3200, 0.6, 1.0)]:
+        w = np.clip((u - a) / (b - a), 0, 1)
+        sweep += band(whoosh, lo, hi) * np.sin(np.pi * w) * ((u >= a) & (u <= b))
+    sweep *= np.where(t < 0.12, 1, np.exp(-(t - 0.12) / 0.02)) * 0.6
+    hit = thud(t, rng, 0.1, 0.04, 1.0, 60, 400) + click(t, rng, 0.1, 0.006, 600, 3000, 0.3)
+    return sweep + hit
 
 
 GROUPS = ["grass", "gravel", "sand", "stone", "wood", "snow"]
@@ -369,10 +563,16 @@ SOUNDS.update({
     "glass_dig": glass_dig, "leaves_rustle": leaves_rustle, "tree_creak": tree_creak,
     "tree_fall": tree_fall, "wood_hit": wood_hit, "pickup": pickup, "splash": splash,
     "swim": swim, "craft": craft, "ui_click": ui_click, "door_open": door_open, "door_close": door_close,
+    "bee_buzz": bee_buzz, "cow_say": cow_say, "cow_hurt": cow_hurt, "pig_say": pig_say, "pig_hurt": pig_hurt,
+    "pig_death": pig_death, "sheep_say": sheep_say, "sheep_hurt": sheep_hurt, "hoof_step": hoof_step,
+    "attack": attack,
 })
+VARIANTS_OF.update({"bee_buzz": 3, "cow_hurt": 3, "pig_hurt": 3, "pig_death": 2, "sheep_say": 3,
+                    "sheep_hurt": 3, "hoof_step": 4, "attack": 3})
 
 # How loud each sound file is in the game, before the per-use volume (dB).
-VOLUME = {"ui_click": -10, "pickup": -6, "leaves_rustle": -5, "craft": -6, "swim": -8, "splash": -3}
+VOLUME = {"bee_buzz": -14, "hoof_step": -12, "attack": -6, "cow_say": -4, "pig_say": -3, "sheep_say": -4,
+          "ui_click": -10, "pickup": -6, "leaves_rustle": -5, "craft": -6, "swim": -8, "splash": -3}
 
 
 def write_wav(path, signal):

@@ -74,10 +74,22 @@ func play(name: StringName, at: Vector3, volume_db := 0.0, pitch_spread := 0.06,
 	var p := _pool[_next]
 	_next = (_next + 1) % _pool.size()
 	p.stream = stream
+	p.unit_size = 6.0
+	p.max_distance = 16.0
 	p.global_position = at
 	p.volume_db = _volume.get(name, 0.0) + volume_db
 	p.pitch_scale = pitch * (1.0 + randf_range(-pitch_spread, pitch_spread))
 	p.play()
+
+
+## A sound you only hear close up, fading to nothing by `reach` blocks, like
+## a bee going past your ear.
+func play_near(name: StringName, at: Vector3, reach: float, volume_db := 0.0, pitch_spread := 0.06, pitch := 1.0) -> void:
+	play(name, at, volume_db, pitch_spread, pitch)
+	var p := _pool[posmod(_next - 1, _pool.size())]
+	if p.stream != null and p.playing:
+		p.unit_size = reach * 0.25
+		p.max_distance = reach
 
 
 func play_ui(name: StringName, volume_db := 0.0) -> void:

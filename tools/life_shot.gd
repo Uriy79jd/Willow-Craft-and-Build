@@ -67,7 +67,7 @@ func _run() -> void:
 		if t != keep:
 			t[0].remove_tree(t[1])
 	if keep.size() > 0:
-		world.critters._add_hive("shot", keep[0].tree_world_transform(keep[1]))
+		world.critters._add_hive("shot", keep[0].tree_world_transform(keep[1]), keep[0].trees[keep[1]]["kind"])
 	else:
 		var htop := world.top_at(floori(hp.x), floori(hp.z))
 		world.critters._add_hive("shot", Transform3D(Basis(), Vector3(hp.x, htop + 1.0, hp.z)))

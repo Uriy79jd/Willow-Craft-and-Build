@@ -650,25 +650,41 @@ def wing(m, mat, root, span, length, side, lobes=((1.0, 0.0),), vein=None, thick
 
 
 def bee(r):
-    fuzz = "knit:#f3c13a"
-    band_c = "knit:#3a2a20"
+    """A honeybee in the game's look: soft furry gold and brown, a tapered
+    striped abdomen, big dark eyes, six little legs and clear veined wings."""
+    gold = "fuzz:#d9a23c"
+    amber = "fuzz:#8a5a26"
+    brown = "fuzz:#2e1e12"
+    shell = "leather:#2a1c12"
     b = r.part("body", (0, 0.0, 0))
-    # A round fuzzy body with soft black stripes and a little stinger.
-    blob(b, fuzz, (0, 0, 0.02), (0.085, 0.08, 0.11))
-    for z in (-0.02, 0.05):
-        blob(b, band_c, (0, 0, z), (0.088, 0.083, 0.022))
-    b.rod("leather:#2a1f1a", (0, -0.005, 0.12), (0, -0.01, 0.16), 0.008, 8)
-    # Head with big friendly eyes and two antennae.
-    blob(b, band_c, (0, 0.01, -0.1), (0.06, 0.058, 0.05))
-    for s in (-1, 1):
-        rbox(b, "eye:#1d1512", (0.025, 0.03, 0.012), (s * 0.026, 0.02, -0.145), radius=0.008)
-        rbox(b, "gloss:#ffffff", (0.008, 0.008, 0.006), (s * 0.022, 0.03, -0.152), radius=0.003)
-        b.rod(band_c, (s * 0.02, 0.05, -0.12), (s * 0.04, 0.1, -0.15), 0.005, 6)
-        blob(b, band_c, (s * 0.04, 0.1, -0.15), (0.01, 0.01, 0.01))
-        blob(b, "blush:#f08c86", (s * 0.04, 0.0, -0.14), (0.012, 0.008, 0.004))
-    for key, s in (("wing_l", -1), ("wing_r", 1)):
-        g = r.part(key, (s * 0.03, 0.075, -0.01))
-        wing(g, "wing:#e8f4ff", (s * 0.03, 0.075, -0.01), 0.13, 0.08, s, lobes=((1.0, 0.0), (0.6, 0.05)))
+    # Fuzzy thorax in the middle.
+    blob(b, amber, (0, 0.012, -0.02), (0.052, 0.05, 0.05))
+    # Abdomen: a tapered egg behind, dipping a little, with three brown bands.
+    blob(b, gold, (0, -0.004, 0.065), (0.056, 0.05, 0.075), rot=(-8, 0, 0))
+    for z, w in ((0.045, 0.057), (0.08, 0.052), (0.112, 0.04)):
+        blob(b, brown, (0, -0.004 - (z - 0.045) * 0.14, z), (w, w * 0.9, 0.013), rot=(-8, 0, 0))
+    b.rod(shell, (0, -0.016, 0.135), (0, -0.022, 0.158), 0.005, 8)
+    # Head: dark and a little flat, with big glossy eyes on the sides.
+    blob(b, brown, (0, 0.012, -0.08), (0.048, 0.046, 0.034))
+    for s_ in (-1, 1):
+        blob(b, "eye:#120c08", (s_ * 0.036, 0.018, -0.086), (0.017, 0.028, 0.022), rot=(0, s_ * 18, 0))
+        blob(b, "gloss:#8a7a6a", (s_ * 0.043, 0.03, -0.096), (0.004, 0.006, 0.003))
+        # Elbowed antennae.
+        b.rod(shell, (s_ * 0.012, 0.04, -0.098), (s_ * 0.02, 0.07, -0.11), 0.0032, 6)
+        b.rod(shell, (s_ * 0.02, 0.07, -0.11), (s_ * 0.03, 0.07, -0.14), 0.0028, 6)
+        # Three legs a side, tucked under the thorax.
+        for i, z in enumerate((-0.04, -0.018, 0.006)):
+            hip = (s_ * 0.03, -0.02, z)
+            knee = (s_ * 0.055, -0.05, z + 0.006 * (i - 1))
+            foot = (s_ * 0.05, -0.075, z + 0.02 * (i - 1))
+            b.rod(shell, hip, knee, 0.0045, 6)
+            b.rod(shell, knee, foot, 0.0035, 6)
+    # Two clear wings a side, a big front one and a smaller back one.
+    for key, s_ in (("wing_l", -1), ("wing_r", 1)):
+        root = (s_ * 0.022, 0.052, -0.03)
+        g = r.part(key, root)
+        blob(g, "beewing:#ffffff", (s_ * 0.075, 0.058, -0.01), (0.058, 0.0025, 0.026), rot=(0, s_ * -12, s_ * 6))
+        blob(g, "beewing:#ffffff", (s_ * 0.058, 0.055, 0.025), (0.038, 0.0025, 0.018), rot=(0, s_ * -24, s_ * 6))
 
 
 def butterfly(r):
@@ -689,15 +705,29 @@ def butterfly(r):
 
 
 def beehive(r):
+    """A wild hive grown round a branch: the branch runs along X through the
+    top (the origin), and the hive hangs below in layers of papery wax, with a
+    dark doorway, a peek of comb and a drip of honey."""
+    import random
+    rnd = random.Random(7)
     b = r.part("body", (0, 0, 0))
-    # A woven dome of honey-coloured rings, a dark doorway and a twig on top.
-    rings = [(0.0, 0.17), (0.07, 0.19), (0.14, 0.185), (0.21, 0.165), (0.28, 0.13), (0.34, 0.085), (0.38, 0.04)]
-    for i, (y, rad) in enumerate(rings):
-        b.lathe("hive:#e2b04c" if i % 2 == 0 else "hive:#d39a36", (0, y - 0.04, 0), (0, y + 0.045, 0), [
-            (0, 0), (rad * 0.92, 0), (rad, 0.0425), (rad * 0.92, 0.085), (0, 0.085)], 24, smooth=60)
-    rbox(b, "eye:#3a2414", (0.08, 0.05, 0.03), (0, 0.06, -0.175), radius=0.02)
-    blob(b, "gloss:#f4c242", (0.07, 0.0, -0.16), (0.03, 0.015, 0.01))
-    b.rod("leather:#6b4a2f", (0, 0.4, 0), (0, 0.55, 0), 0.016, 8)
+    # The collar that wraps the branch, long along it.
+    blob(b, "paper:#ffffff", (0, 0.0, 0), (0.17, 0.09, 0.1))
+    blob(b, "paper:#ffffff", (0, -0.06, 0), (0.15, 0.08, 0.14))
+    # Layered body: rings that bulge, tuck in, and lean a little like real nests.
+    layers = [(-0.1, 0.17), (-0.18, 0.205), (-0.27, 0.225), (-0.36, 0.22), (-0.45, 0.195), (-0.53, 0.15), (-0.6, 0.08)]
+    for i, (y, rad) in enumerate(layers):
+        sway = (rnd.uniform(-0.012, 0.012), 0, rnd.uniform(-0.012, 0.012))
+        top, bottom = y + 0.07, y - 0.035
+        tint = "paper:#ffffff" if i % 2 == 0 else "paper:#f0e2c8"
+        b.lathe(tint, (sway[0], top, sway[2]), (sway[0], bottom, sway[2]), [
+            (0, 0), (rad * 0.8, 0.0), (rad * 0.97, 0.05), (rad, 0.085), (rad * 0.9, 0.105), (0, 0.105)], 28, smooth=70)
+    # The doorway, low on the front, with comb inside and a drip of honey.
+    blob(b, "eye:#2a1608", (0, -0.42, -0.2), (0.06, 0.045, 0.03))
+    for dx in (-0.025, 0.0, 0.025):
+        blob(b, "hive:#d9922c", (dx, -0.425, -0.19), (0.011, 0.011, 0.008))
+    blob(b, "gloss:#f2a72e", (0.04, -0.47, -0.205), (0.012, 0.03, 0.012))
+    blob(b, "gloss:#f2a72e", (0.043, -0.505, -0.2), (0.009, 0.012, 0.009))
 
 
 CRITTERS = {"bee": bee, "butterfly": butterfly, "beehive": beehive}

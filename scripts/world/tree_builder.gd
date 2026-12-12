@@ -69,6 +69,11 @@ const SPECIES := {
 const FRUIT_COLORS := { "apple": [Color(0.82, 0.16, 0.14), Color(0.9, 0.36, 0.16), Color(0.72, 0.12, 0.1)], "coconut": [Color(0.42, 0.3, 0.18)] }
 
 static var _materials: Dictionary = {}
+## kind -> [point, branch direction, branch radius] in the tree's own space:
+## a sturdy, fairly level spot on a main branch where a beehive can hang.
+static var _hive_spots: Dictionary = {}
+var _hive_best := -INF
+var _hive_spot: Array = []
 
 var _p: Dictionary
 var _rng := RandomNumberGenerator.new()
@@ -106,7 +111,18 @@ static func all_kinds() -> Array[String]:
 
 static func build(kind: String) -> ArrayMesh:
 	var b := TreeBuilder.new()
-	return b._build(species_of(kind), variant_of(kind))
+	var mesh := b._build(species_of(kind), variant_of(kind))
+	_hive_spots[kind] = b._hive_spot
+	return mesh
+
+
+## Where on a tree of this kind a beehive hangs (see _hive_spots); [] if none.
+static func hive_spot(kind: String) -> Array:
+	if not _hive_spots.has(kind):
+		Art.tree_mesh(kind)
+	if not _hive_spots.has(kind):
+		build(kind)
+	return _hive_spots.get(kind, [])
 
 
 func _build(species: String, variant: int) -> ArrayMesh:
@@ -223,6 +239,8 @@ func _branch(start: Vector3, dir: Vector3, length: float, r0: float, r1: float, 
 		pts.append(p)
 		radii.append(lerpf(r0, r1, float(i + 1) / segments))
 	_tube(pts, radii, 7 if level == 0 else (5 if level == 1 else 4))
+	if level == 1:
+		_consider_hive_spot(pts, r0, r1)
 
 	var levels: int = _p["levels"]
 	if level < levels:
@@ -250,6 +268,22 @@ func _branch(start: Vector3, dir: Vector3, length: float, r0: float, r1: float, 
 	elif level == levels - 1 and level > 0:
 		_clusters.append([p, cluster])
 	return p
+
+
+## Main branches near head height that run fairly level, well clear of the
+## trunk, make the best spots for a hive to hang from.
+func _consider_hive_spot(pts: PackedVector3Array, r0: float, r1: float) -> void:
+	for t: float in [0.3, 0.42, 0.55, 0.68, 0.8]:
+		var at := _along(pts, t)
+		var d := _direction_at(pts, t)
+		var out := Vector2(at.x, at.z).length()
+		var r := lerpf(r0, r1, t)
+		if out < 0.6 or out > 2.4 or at.y < 1.7 or at.y > 3.3 or r < 0.035:
+			continue
+		var score := (1.0 - absf(d.y)) * 4.0 + minf(out, 1.6) * 0.9 - absf(at.y - 2.3) * 0.8
+		if score > _hive_best:
+			_hive_best = score
+			_hive_spot = [at, d, lerpf(r0, r1, t)]
 
 
 func _add_roots(r: float) -> void:

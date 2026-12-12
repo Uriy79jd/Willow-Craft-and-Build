@@ -19,8 +19,11 @@ extends Node3D
 
 const KINDS := ["boy", "girl"]
 const TICK := 1.0 / 20.0
-## One Minecraft pixel at our size (our 1.36 tall player is 32 pixels).
-const PX := 1.36 / 32.0
+## The model as made in Blender is 1.36 m tall (32 Minecraft pixels); the
+## player scales it up to Minecraft's 1.8 m.
+const MODEL_HEIGHT := 1.36
+## One Minecraft pixel in the model's own units.
+const PX := MODEL_HEIGHT / 32.0
 
 var kind := ""
 var parts := {}
@@ -119,6 +122,27 @@ static func material(key: String) -> Material:
 			m.roughness = 0.45
 			m.rim_enabled = true
 			m.rim = 0.3
+		"beewing":
+			# Clear veined bee wings (textures/bee_wing.png carries the alpha).
+			m.cull_mode = BaseMaterial3D.CULL_DISABLED
+			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			m.albedo_texture = load("res://textures/bee_wing.png")
+			m.uv1_triplanar = true
+			m.uv1_scale = Vector3.ONE * 9.0
+			m.roughness = 0.25
+			m.metallic_specular = 0.8
+			m.vertex_color_use_as_albedo = false
+		"fuzz":
+			# Short soft fur, like a bumblebee's.
+			_texture(m, "bee_fuzz", 14.0)
+			m.roughness = 1.0
+			m.rim_enabled = true
+			m.rim = 0.45
+			m.rim_tint = 0.7
+		"paper":
+			# A wild hive's layered papery wax.
+			_texture(m, "hive_paper", 2.2)
+			m.roughness = 0.7
 		"hive":
 			m.roughness = 0.75
 		"lip", "blush":
@@ -129,6 +153,16 @@ static func material(key: String) -> Material:
 			m.roughness = 0.3
 	_materials[key] = m
 	return m
+
+
+static func _texture(m: StandardMaterial3D, texture_name: String, scale: float) -> void:
+	m.albedo_texture = load("res://textures/%s.png" % texture_name)
+	m.normal_enabled = true
+	m.normal_texture = load("res://textures/%s_n.png" % texture_name)
+	m.normal_scale = 0.8
+	m.uv1_triplanar = true
+	m.uv1_scale = Vector3.ONE * scale
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 
 
 ## Swings the right arm, like hitting or using something in Minecraft.

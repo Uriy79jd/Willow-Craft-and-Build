@@ -448,8 +448,8 @@ func _touches_player(cell: Vector3i, height: int) -> bool:
 	var feet := player.global_position
 	for i in height:
 		var box := AABB(Vector3(cell + Vector3i(0, i, 0)), Vector3.ONE)
-		# The player's own size (a 0.68 m wide, 1.3 m tall capsule).
-		if box.intersects(AABB(feet + Vector3(-0.33, 0.01, -0.33), Vector3(0.66, 1.28, 0.66))):
+		# The player's own size (0.6 m wide, 1.8 m tall, like Minecraft).
+		if box.intersects(AABB(feet + Vector3(-0.29, 0.01, -0.29), Vector3(0.58, 1.78, 0.58))):
 			return true
 	return false
 

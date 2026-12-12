@@ -72,7 +72,7 @@ func _physics_process(delta: float) -> void:
 	var want := Vector3.ZERO
 	if angry_left > 0.0 and player != null:
 		angry_left -= delta
-		var chest: Vector3 = player.global_position + Vector3.UP * 1.0
+		var chest: Vector3 = player.global_position + Vector3.UP * 1.25
 		var to := chest - global_position
 		if _back_off > 0.0:
 			_back_off -= delta
@@ -98,18 +98,20 @@ func _physics_process(delta: float) -> void:
 			return
 	velocity = velocity.move_toward(want, delta * 14.0)
 	global_position += velocity * delta
-	# A buzz now and then, close up; often while chasing.
+	# A soft hum you only hear when a bee drifts close past you, like Minecraft's
+	# bees; a little louder and quicker while it's chasing you.
 	_buzz_left -= delta
-	if _buzz_left <= 0.0 and player != null and global_position.distance_to(player.global_position) < 8.0:
-		_buzz_left = randf_range(0.8, 1.4) if angry_left > 0.0 else randf_range(3.0, 7.0)
-		Sound.play(&"bee_buzz", global_position, 0.0 if angry_left > 0.0 else -8.0, 0.08, 1.2 if angry_left > 0.0 else 1.0)
+	var angry := angry_left > 0.0
+	if _buzz_left <= 0.0 and player != null and global_position.distance_to(player.global_position) < (6.0 if angry else 3.0):
+		_buzz_left = randf_range(1.0, 1.5) if angry else randf_range(1.6, 3.0)
+		Sound.play_near(&"bee_buzz", global_position, 7.0 if angry else 3.5, 3.0 if angry else 0.0, 0.06, 1.12 if angry else 1.0)
 
 
 func _sting(player: Node3D, to: Vector3) -> void:
 	var push := Vector3(to.x, 0, to.z).normalized() * 6.5
 	if player.has_method("knock"):
 		player.knock(push)
-	Sound.play(&"bee_buzz", global_position, 4.0, 0.05, 1.45)
+	Sound.play_near(&"bee_buzz", global_position, 6.0, 4.0, 0.05, 1.3)
 	_back_off = 1.1
 	stung.emit()
 

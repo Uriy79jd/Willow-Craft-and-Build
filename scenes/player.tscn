@@ -3,8 +3,8 @@
 [ext_resource type="Script" path="res://scripts/player/player.gd" id="1_player"]
 
 [sub_resource type="CapsuleShape3D" id="Shape"]
-radius = 0.34
-height = 1.3
+radius = 0.3
+height = 1.8
 
 [sub_resource type="SphereMesh" id="PollenMesh"]
 radius = 0.035
@@ -25,7 +25,7 @@ floor_snap_length = 0.3
 script = ExtResource("1_player")
 
 [node name="Shape" type="CollisionShape3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.65, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
 shape = SubResource("Shape")
 
 [node name="Visual" type="Node3D" parent="."]

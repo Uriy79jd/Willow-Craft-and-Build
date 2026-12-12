@@ -87,7 +87,7 @@ func _process(delta: float) -> void:
 		var turn := stick / amount * pow(t, STICK_CURVE) * stick_look_speed * sensitivity() * delta
 		yaw = wrapf(yaw - turn.x, -PI, PI)
 		pitch = clampf(pitch - turn.y, -PITCH_LIMIT, PITCH_LIMIT)
-	var eye_height := target.eye_height - (0.28 if target.crouching else 0.0)
+	var eye_height := target.eye_height - (0.35 if target.crouching else 0.0)
 	var eye := target.global_position + Vector3.UP * eye_height
 	var look_basis := Basis.from_euler(Vector3(pitch, yaw, 0.0))
 	var pos := eye

@@ -79,7 +79,8 @@ func remove(cell: Vector3i) -> StringName:
 
 ## A block's neighbours may sit in the next region over, so redraw those too.
 func _mark_dirty(cell: Vector3i) -> void:
-	for d in [Vector3i.ZERO, Vector3i(1, 0, 0), Vector3i(-1, 0, 0), Vector3i(0, 0, 1), Vector3i(0, 0, -1)]:
+	for d in [Vector3i.ZERO, Vector3i(1, 0, 0), Vector3i(-1, 0, 0), Vector3i(0, 0, 1), Vector3i(0, 0, -1),
+			Vector3i(1, 0, 1), Vector3i(1, 0, -1), Vector3i(-1, 0, 1), Vector3i(-1, 0, -1)]:
 		_dirty[region_of(cell + d)] = true
 
 
@@ -122,6 +123,52 @@ func joined_sides(cell: Vector3i) -> int:
 		if info.has("item") and Blocks.is_full_block(info["item"]) and Blocks.is_glass(info["item"]) == glassy:
 			mask |= 1 << i
 	return mask
+
+
+## Pieces with plain block shapes (not windows, furniture or tall things).
+func _is_solid_piece(cell: Vector3i) -> bool:
+	var info: Dictionary = cells.get(cell, {})
+	if not info.has("item"):
+		return false
+	var item := Items.get_item(info["item"])
+	return item.get("kind") == "piece" and item.get("piece") != "window"
+
+
+## Which sides of a cell (world directions, _SIDES order) meet another piece,
+## straight across or across one of that side's edges. Those edges stay square
+## so rounded corners never leave a groove or a see-through slit between a
+## slab and a wall, or along the edge where two blocks only touch diagonally.
+func flat_sides(cell: Vector3i) -> int:
+	var mask := 0
+	for i in 6:
+		var s: Vector3i = _SIDES[i]
+		var hit := _is_solid_piece(cell + s)
+		if not hit:
+			for j in 6:
+				var t: Vector3i = _SIDES[j]
+				if t == s or t == -s:
+					continue
+				if _is_solid_piece(cell + s + t):
+					hit = true
+					break
+		if hit:
+			mask |= 1 << i
+	return mask
+
+
+## Turns a mask of world sides into the piece's own sides for its transform.
+static func local_sides(mask: int, basis: Basis) -> int:
+	if mask == 0:
+		return 0
+	var out := 0
+	for i in 6:
+		var w := basis * Vector3(_SIDES[i])
+		for j in 6:
+			if Vector3(_SIDES[j]).dot(w) > 0.5:
+				if mask & (1 << j):
+					out |= 1 << i
+				break
+	return out
 
 
 # ---------------------------------------------------------------- stair corners
@@ -215,7 +262,10 @@ func _rebuild(region: Vector2i) -> void:
 			# Full blocks join up with their neighbours: no rounded seams between them.
 			xform = cell_transform(cell, 0)
 			joined = joined_sides(cell)
-		var group := [info["item"], joined, variant]
+		var flat := 0
+		if _is_solid_piece(cell):
+			flat = local_sides(flat_sides(cell), xform.basis) & ~joined
+		var group := [info["item"], joined, variant, flat]
 		if not groups.has(group):
 			groups[group] = []
 		groups[group].append(xform)
@@ -238,7 +288,7 @@ func _rebuild(region: Vector2i) -> void:
 	for group: Array in groups:
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = Blocks.mesh(group[0], group[1], group[2])
+		mm.mesh = Blocks.mesh(group[0], group[1], group[2], group[3])
 		var list: Array = groups[group]
 		mm.instance_count = list.size()
 		for i in list.size():

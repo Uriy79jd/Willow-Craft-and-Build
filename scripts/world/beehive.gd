@@ -15,16 +15,14 @@ func _ready() -> void:
 	collision_mask = 0
 	var shape := CollisionShape3D.new()
 	var box := BoxShape3D.new()
-	box.size = Vector3(0.42, 0.46, 0.42)
+	box.size = Vector3(0.44, 0.62, 0.44)
 	shape.shape = box
-	shape.position.y = 0.2
+	# The hive hangs below its origin, which sits on the branch.
+	shape.position.y = -0.33
 	add_child(shape)
 	_model = load_model("beehive")
 	if _model != null:
 		add_child(_model)
-		# Hanging by its twig: the twig's top sits at our origin.
-		_model.position.y = -0.55
-		shape.position.y = -0.35
 
 
 static func load_model(name: String) -> Node3D:
@@ -67,7 +65,7 @@ func fall(from: Variant) -> void:
 	var ground := global_position.y - 4.0
 	var w: World = critters.world if critters != null else null
 	if w != null:
-		ground = w.ground_y(global_position) + 0.55
+		ground = w.ground_y(global_position) + 0.66
 	var drop := create_tween()
 	drop.tween_property(self, "global_position:y", ground, 0.5).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
 	drop.tween_property(_model, "rotation:z", deg_to_rad(25.0), 0.15)
