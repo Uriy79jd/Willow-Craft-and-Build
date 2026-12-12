@@ -214,6 +214,7 @@ func _run() -> void:
 		await get_tree().process_frame
 		if world.build.cells.size() > 0:
 			break
+		print("  (placing at pitch %.2f: aimed at %s, cell %s, held %s)" % [pitch, main._kind(hit), main._place_cell(hit, main._kind(hit)) if not hit.is_empty() else "-", game.held()])
 	var placed := world.build.cells.size() > 0
 	_check(placed, "placing a brick block works")
 
@@ -227,6 +228,44 @@ func _run() -> void:
 			main._end_hold()
 			_check(world.build.cells.size() == before_count - 1, "in creative a block breaks at once")
 	_check(main.USE_REPEAT <= 0.21, "holding Use places a block every 0.2 s, like Minecraft")
+	# Placing the Minecraft way: a corner hit never goes diagonal; slabs go in
+	# the top half against a ceiling or the upper half of a side; a slab on a
+	# matching slab makes a full block.
+	_check(main._face({ "normal": Vector3(0.7, 0.71, 0.0) }) == Vector3i(0, 1, 0), "a corner hit picks one face, never a diagonal")
+	_check(main._wants_top({ "normal": Vector3.DOWN, "position": Vector3(0, 5.0, 0) }), "a slab placed under a ceiling goes in the top half")
+	_check(main._wants_top({ "normal": Vector3.RIGHT, "position": Vector3(0, 5.8, 0) }) and not main._wants_top({ "normal": Vector3.RIGHT, "position": Vector3(0, 5.2, 0) }), "the side's upper or lower half picks the slab's half")
+	var sc0: Vector3i = world.cell_of(player.global_position) + Vector3i(4, 3, 4)
+	world.build.place(sc0, &"planks_slab", 0)
+	_check(main._merge_slab({ "position": Vector3(sc0) + Vector3(0.5, 0.5, 0.5), "normal": Vector3.UP }, "build", &"planks_slab") and world.build.item_at(sc0) == &"planks_block", "a slab on a slab makes a full block")
+	world.build.remove(sc0)
+	world.build.place(sc0, &"planks_stairs", 1, true)
+	_check(world.build.is_top(sc0), "stairs can go upside down")
+	var flipped: AABB = main._piece_bounds(sc0)
+	_check(flipped.position.y > sc0.y - 0.01 and flipped.end.y < sc0.y + 1.01, "upside-down stairs stay inside their block")
+	world.build.remove(sc0)
+	world.build.place(sc0, &"planks_slab", 0, true)
+	var slab_box: AABB = main._piece_bounds(sc0)
+	_check(absf(slab_box.size.y - 0.5) < 0.02 and slab_box.position.y > sc0.y + 0.45, "a top slab sits in the upper half, and its outline is half height")
+	world.build.remove(sc0)
+	# Crouching on the edge of a lone block keeps you from stepping off.
+	var perch: Vector3i = world.cell_of(player.global_position) + Vector3i(0, 8, 0)
+	world.build.place(perch, &"planks_block", 0)
+	var was_flying: bool = player.flying
+	player.flying = false
+	player.global_position = Vector3(perch) + Vector3(0.5, 1.05, 0.5)
+	player.velocity = Vector3.ZERO
+	for i in 30:
+		await get_tree().physics_frame
+	player.crouching = true
+	player.velocity = Vector3(4.0, 0.0, 0.0)
+	player.global_position.x = float(perch.x) + 0.95
+	player._keep_on_edge(0.1)
+	_check(player.is_on_floor() and player.velocity.x == 0.0, "crouching stops you walking off an edge")
+	player.crouching = false
+	world.build.remove(perch)
+	player.flying = was_flying
+	for i in 60:
+		await get_tree().physics_frame
 	# The camera can look straight down, and turns with no smoothing.
 	var yaw0: float = cam.yaw
 	cam.look(Vector2(100, 0))

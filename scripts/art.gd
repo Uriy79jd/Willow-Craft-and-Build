@@ -64,6 +64,32 @@ static func block_material(texture_name: String) -> StandardMaterial3D:
 	return m
 
 
+## How deep each building material's joints sink (metres): brick grout,
+## the gaps between cobbles, tile joints, plank seams.
+const JOINT_DEPTH := {
+	"brick": 0.035, "cobblestone": 0.045, "stone_tiles": 0.022,
+	"roof_tiles": 0.035, "planks": 0.012, "concrete": 0.008,
+}
+
+
+## A building block with real depth (see shaders/block_depth.gdshader), or the
+## plain one for materials without joints.
+static func building_material(texture_name: String) -> Material:
+	if not JOINT_DEPTH.has(texture_name) or not ResourceLoader.exists("res://textures/%s_h.png" % texture_name):
+		return block_material(texture_name)
+	var key := "depth_" + texture_name
+	if _cache.has(key):
+		return _cache[key]
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://shaders/block_depth.gdshader")
+	m.set_shader_parameter("albedo_tex", load("res://textures/%s.png" % texture_name))
+	m.set_shader_parameter("normal_tex", load("res://textures/%s_n.png" % texture_name))
+	m.set_shader_parameter("height_tex", load("res://textures/%s_h.png" % texture_name))
+	m.set_shader_parameter("depth", JOINT_DEPTH[texture_name])
+	_cache[key] = m
+	return m
+
+
 ## Gently rippling water with a soft, see-through edge.
 static func water_material() -> ShaderMaterial:
 	if _cache.has("water"):

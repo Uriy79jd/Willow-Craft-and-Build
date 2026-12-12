@@ -224,6 +224,36 @@ func _blocks(scene: Node3D) -> void:
 				_piece(stage, "door_open", Vector3i(2, 0, -1), 2)
 				cam.position = Vector3(0.5, 1.9, 5.6)
 				cam.look_at(Vector3(0.5, 1.15, -0.6))
+			"depth":
+				# A close look along a brick wall, down onto cobbles and tiles,
+				# to show the joints sinking into the surface.
+				for x in range(-5, 3):
+					for y in 3:
+						_piece(stage, "brick_block", Vector3i(x, y, -2), 0)
+					_piece(stage, "cobblestone_block", Vector3i(x, -1, -1), 0)
+					_piece(stage, "stone_tiles_block", Vector3i(x, -1, 0), 0)
+					_piece(stage, "planks_block", Vector3i(x, -1, 1), 0)
+				for y in 3:
+					_piece(stage, "roof_tiles_block", Vector3i(3, y, -2), 0)
+				cam.fov = 55
+				cam.position = Vector3(2.6, 1.35, 1.6)
+				cam.look_at(Vector3(-1.2, 0.7, -1.6))
+			"halves":
+				# Slabs and stairs in the bottom and top halves (upside down).
+				for i in 4:
+					var x := i * 2 - 4
+					_piece(stage, "brick_block", Vector3i(x, 0, -1), 0)
+					_piece(stage, "brick_block", Vector3i(x, 1, -1), 0)
+					_piece(stage, "brick_block", Vector3i(x, 2, -1), 0)
+				var grid: BuildGrid = stage.get_node("Grid")
+				grid.place(Vector3i(-3, 0, -1), &"planks_slab", 2)
+				grid.place(Vector3i(-3, 2, -1), &"planks_slab", 2, true)
+				grid.place(Vector3i(-1, 0, -1), &"planks_stairs", 2)
+				grid.place(Vector3i(-1, 2, -1), &"planks_stairs", 2, true)
+				grid.place(Vector3i(1, 1, -1), &"brick_slab", 2, true)
+				grid.place(Vector3i(1, 0, -1), &"brick_slab", 2)
+				cam.position = Vector3(-0.3, 2.0, 5.0)
+				cam.look_at(Vector3(-0.3, 1.3, -1.0))
 			"table":
 				for x in range(-2, 3):
 					for z in range(-2, 3):

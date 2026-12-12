@@ -306,7 +306,29 @@ func _place_cell(hit: Dictionary, kind: String) -> Vector3i:
 	# Placing at a plant puts the block where the plant grows, replacing it.
 	if kind == "plant":
 		return hit["plant"]
-	return _hit_cell(hit, kind) + Vector3i((hit["normal"] as Vector3).round())
+	return _hit_cell(hit, kind) + _face(hit)
+
+
+## The face you point at, as one of the six block directions (the strongest
+## axis of the hit normal, so a corner never puts a block diagonally).
+func _face(hit: Dictionary) -> Vector3i:
+	var n: Vector3 = hit["normal"]
+	var a := n.abs()
+	if a.y >= a.x and a.y >= a.z:
+		return Vector3i(0, signi(roundi(signf(n.y))), 0)
+	if a.x >= a.z:
+		return Vector3i(signi(roundi(signf(n.x))), 0, 0)
+	return Vector3i(0, 0, signi(roundi(signf(n.z))))
+
+
+## Whether a slab or stairs should go in the top half, the Minecraft way:
+## against a ceiling (the underside of a block), or the upper half of a side.
+func _wants_top(hit: Dictionary) -> bool:
+	var face := _face(hit)
+	if face.y != 0:
+		return face.y < 0
+	var y: float = (hit["position"] as Vector3).y
+	return y - floorf(y) > 0.5
 
 
 func _cell_free(cell: Vector3i, height: int) -> bool:
@@ -318,22 +340,55 @@ func _cell_free(cell: Vector3i, height: int) -> bool:
 
 
 func _place_piece(hit: Dictionary, kind: String, item: StringName) -> void:
+	# In survival you place what you've crafted, one at a time.
+	if not Game.is_creative() and Game.count(item) <= 0:
+		hud.show_toast("Craft some %s first." % Items.display_name(item).to_lower())
+		return
+	var top := _wants_top(hit)
+	# A slab on a matching slab makes a full block, like Minecraft's double slab.
+	if _merge_slab(hit, kind, item):
+		return
 	var cell := _place_cell(hit, kind)
 	if not _cell_free(cell, Blocks.height(Items.get_item(item))):
 		return
 	if not world.build.can_place(cell, item):
 		return
-	# In survival you place what you've crafted, one at a time.
-	if not Game.is_creative() and Game.count(item) <= 0:
-		hud.show_toast("Craft some %s first." % Items.display_name(item).to_lower())
-		return
-	if not world.build.place(cell, item, camera.build_rotation()):
+	if not world.build.place(cell, item, camera.build_rotation(), top):
 		return
 	world.break_plant(cell)
 	if not Game.is_creative():
 		Game.add_item(item, -1)
 	Sound.block(Sound.group_for_item(item), &"place", Vector3(cell) + Vector3(0.5, 0.5, 0.5))
 	player.punch()
+
+
+## Clicking the open side of a slab with the same slab fills the cell: either
+## the slab you point at, or a half-filled cell in front of the face.
+func _merge_slab(hit: Dictionary, kind: String, item: StringName) -> bool:
+	var info := Items.get_item(item)
+	if info.get("piece", "") != "slab":
+		return false
+	var full := StringName("%s_block" % info.get("material", ""))
+	if Items.get_item(full).is_empty():
+		return false
+	var cell := Vector3i.ZERO
+	var face := _face(hit)
+	if kind == "build" and world.build.item_at(_hit_cell(hit, kind)) == item \
+			and face.y == (-1 if world.build.is_top(_hit_cell(hit, kind)) else 1):
+		cell = _hit_cell(hit, kind)
+	else:
+		var front := _place_cell(hit, kind)
+		if world.build.item_at(front) != item or world.build.is_top(front) == _wants_top(hit):
+			return false
+		cell = front
+	if _touches_player(cell, 1):
+		return false
+	world.build.merge_slab(cell, full)
+	if not Game.is_creative():
+		Game.add_item(item, -1)
+	Sound.block(Sound.group_for_item(item), &"place", Vector3(cell) + Vector3(0.5, 0.5, 0.5))
+	player.punch()
+	return true
 
 
 ## Places a ground block (soil, sand or stone) against the face you point at.
@@ -373,7 +428,8 @@ func _touches_player(cell: Vector3i, height: int) -> bool:
 	var feet := player.global_position
 	for i in height:
 		var box := AABB(Vector3(cell + Vector3i(0, i, 0)), Vector3.ONE)
-		if box.intersects(AABB(feet + Vector3(-0.3, 0.05, -0.3), Vector3(0.6, 1.5, 0.6))):
+		# The player's own size (a 0.68 m wide, 1.3 m tall capsule).
+		if box.intersects(AABB(feet + Vector3(-0.33, 0.01, -0.33), Vector3(0.66, 1.28, 0.66))):
 			return true
 	return false
 
@@ -583,16 +639,44 @@ func _update_outline() -> void:
 		return
 	var hit := _ray_from_center()
 	var kind := _kind(hit)
-	if kind == "build" or kind == "ground":
-		_outline.global_position = Vector3(_hit_cell(hit, kind)) + Vector3(0.5, 0.5, 0.5)
+	if kind == "build":
+		# Hug the piece's own shape (a slab gets a half-height box), like Minecraft.
+		var bounds := _piece_bounds(_hit_cell(hit, kind))
+		_outline.global_position = bounds.get_center() - Vector3(0, bounds.size.y * 0.5, 0)
+		_outline.scale = bounds.size
+		_outline.visible = true
+	elif kind == "ground":
+		_outline.global_position = Vector3(_hit_cell(hit, kind)) + Vector3(0.5, 0.0, 0.5)
 		_outline.scale = Vector3.ONE
 		_outline.visible = true
 	elif kind == "plant":
 		# A smaller box around the plant, like Minecraft's.
 		var h := minf(Plants.height(hit["plant_kind"]), 1.0)
-		_outline.global_position = Vector3(hit["plant"]) + Vector3(0.5, h * 0.5, 0.5)
+		_outline.global_position = Vector3(hit["plant"]) + Vector3(0.5, 0.0, 0.5)
 		_outline.scale = Vector3(0.76, h, 0.76)
 		_outline.visible = true
+
+
+## The box around a placed piece (all of its parts, turned the way it faces).
+func _piece_bounds(cell: Vector3i) -> AABB:
+	var base: Vector3i = world.build.cells.get(cell, {}).get("part_of", cell)
+	var info: Dictionary = world.build.cells.get(base, {})
+	if info.is_empty():
+		return AABB(Vector3(cell), Vector3.ONE)
+	var item: StringName = info["item"]
+	var xform := BuildGrid.cell_transform(base, info.get("rot", 0), info.get("top", false))
+	if Blocks.is_full_block(item):
+		xform = BuildGrid.cell_transform(base, 0)
+	var bounds := AABB()
+	var first := true
+	for b in Blocks.boxes(Items.get_item(item)):
+		var size: Vector3 = b[0]
+		var part := xform * AABB(b[1] - size * 0.5, size)
+		bounds = part if first else bounds.merge(part)
+		first = false
+	if first:
+		return AABB(Vector3(base), Vector3(1, Blocks.height(Items.get_item(item)), 1))
+	return bounds.grow(0.002)
 
 
 ## Darkening cracks over the block you're breaking, growing as you hold.
@@ -623,8 +707,9 @@ func _make_outline() -> MeshInstance3D:
 	mesh.surface_begin(Mesh.PRIMITIVE_LINES)
 	var c := [Vector3(-1, -1, -1), Vector3(1, -1, -1), Vector3(1, -1, 1), Vector3(-1, -1, 1)]
 	for i in 4:
-		var a: Vector3 = c[i] * 0.505
-		var b: Vector3 = c[(i + 1) % 4] * 0.505
+		# From the floor of the box (y = 0) up, so it scales to a piece's height.
+		var a: Vector3 = Vector3(c[i].x * 0.505, -0.005, c[i].z * 0.505)
+		var b: Vector3 = Vector3(c[(i + 1) % 4].x * 0.505, -0.005, c[(i + 1) % 4].z * 0.505)
 		var up := Vector3(0, 1.01, 0)
 		mesh.surface_add_vertex(a); mesh.surface_add_vertex(b)
 		mesh.surface_add_vertex(a + up); mesh.surface_add_vertex(b + up)

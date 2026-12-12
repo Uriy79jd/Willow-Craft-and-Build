@@ -102,7 +102,7 @@ static func surface_material(key: String) -> Material:
 		m = e
 	elif materials().has(key):
 		var info: Dictionary = materials()[key]
-		m = _glass(info["glass"]) if info.has("glass") else Art.block_material(info["texture"])
+		m = _glass(info["glass"]) if info.has("glass") else Art.building_material(info["texture"])
 	else:
 		match key:
 			"chrome":

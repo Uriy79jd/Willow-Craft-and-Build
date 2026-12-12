@@ -35,12 +35,13 @@ var panel: PanelContainer
 
 func _ready() -> void:
 	color = Color(0.16, 0.11, 0.07, 0.5)
+	z_index = 5
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	visible = false
 
 	panel = PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", hud._box(Color(0.94, 0.88, 0.78, 0.98), 24))
+	panel.add_theme_stylebox_override("panel", Hud.window_box())
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -99,7 +100,7 @@ func _ready() -> void:
 	var out_box := VBoxContainer.new()
 	out_box.alignment = BoxContainer.ALIGNMENT_CENTER
 	_output = _slot(SLOT + 22)
-	_output.add_theme_stylebox_override("normal", hud._box(Color(0.98, 0.95, 0.86), 14))
+	_output.add_theme_stylebox_override("normal", Hud.slot_box(false, Color(0.96, 0.9, 0.8)))
 	_output.pressed.connect(_craft)
 	out_box.add_child(_output)
 	bench.add_child(out_box)
@@ -111,7 +112,7 @@ func _ready() -> void:
 	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
 	buttons.add_theme_constant_override("separation", 10)
 	_craft_button = hud._button("Craft", _craft)
-	_craft_button.add_theme_stylebox_override("normal", hud._box(Hud.LEAF))
+	_craft_button.add_theme_stylebox_override("normal", Hud.button_box(Hud.LEAF))
 	buttons.add_child(_craft_button)
 	buttons.add_child(hud._button("Clear", _clear))
 	middle.add_child(buttons)
@@ -170,7 +171,7 @@ func open(size: int) -> void:
 	_board.columns = size
 	for i in size * size:
 		var b := _slot(SLOT)
-		b.add_theme_stylebox_override("normal", hud._box(Color(0.93, 0.85, 0.7), 10))
+		b.add_theme_stylebox_override("normal", Hud.slot_box())
 		b.pressed.connect(_on_square.bind(i))
 		_board.add_child(b)
 		_grid_buttons.append(b)
@@ -341,7 +342,7 @@ func _book_row(recipe: Dictionary, can: bool) -> Button:
 	var n: int = recipe["count"]
 	b.text = Items.display_name(recipe["makes"]) + (" ×%d" % n if n > 1 else "")
 	b.add_theme_font_size_override("font_size", 19)
-	b.add_theme_stylebox_override("normal", hud._box(Color(0.83, 0.92, 0.75) if can else Color(1, 0.97, 0.9, 0.7), 12))
+	b.add_theme_stylebox_override("normal", Hud.button_box(Color(0.83, 0.92, 0.75) if can else Color(0.95, 0.91, 0.84)))
 	b.modulate.a = 1.0 if can else 0.6
 	b.pressed.connect(_use_recipe.bind(recipe))
 	return b
@@ -366,6 +367,6 @@ func _fill_pockets() -> void:
 		count.add_theme_font_size_override("font_size", 15)
 		count.text = "" if Game.is_creative() else str(_spare(id))
 		if id == _held:
-			b.add_theme_stylebox_override("normal", hud._box(Hud.LEAF, 10))
+			b.add_theme_stylebox_override("normal", Hud.slot_box(true))
 		b.pressed.connect(_pick.bind(id))
 		_pockets.add_child(b)

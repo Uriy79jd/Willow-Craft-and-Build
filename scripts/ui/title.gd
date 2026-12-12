@@ -183,7 +183,7 @@ func _panel(title_text: String, wide := 520) -> Array:
 	var holder := CenterContainer.new()
 	holder.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", Hud._box(Color(0.96, 0.91, 0.82, 0.96), 24))
+	panel.add_theme_stylebox_override("panel", Hud.window_box())
 	panel.custom_minimum_size.x = wide
 	holder.add_child(panel)
 	var margin := MarginContainer.new()

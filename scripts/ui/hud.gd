@@ -49,6 +49,7 @@ var _tabs := HBoxContainer.new()
 var _grid := GridContainer.new()
 var _info := Label.new()
 var _inv_hotbar := HBoxContainer.new()
+var _inv_title := Label.new()
 var _tab := "build"
 var _menu: Control
 var _mode_button: Button
@@ -233,19 +234,37 @@ func is_over_ui(pos: Vector2) -> bool:
 # ------------------------------------------------------------------ hotbar
 
 func _build_hotbar() -> void:
-	_hotbar.add_theme_constant_override("separation", 4)
+	# One connected bar of nine slots in a wood frame, with the "•••" button
+	# for the inventory at its right end, like Minecraft on phones.
+	_hotbar.add_theme_constant_override("separation", 8)
 	_layer.add_child(_hotbar)
+	var bar := PanelContainer.new()
+	var frame := StyleBoxFlat.new()
+	frame.bg_color = Color(WOOD, 0.78)
+	frame.set_corner_radius_all(10)
+	frame.set_content_margin_all(4)
+	frame.border_color = Color(WOOD, 0.95)
+	frame.set_border_width_all(2)
+	bar.add_theme_stylebox_override("panel", frame)
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 3)
+	bar.add_child(row)
+	_hotbar.add_child(bar)
 	for i in Game.HOTBAR_SIZE:
 		var slot := _slot_button()
+		slot.add_theme_stylebox_override("normal", slot_box(false, Color(0.93, 0.87, 0.77, 0.9)))
 		slot.pressed.connect(func() -> void:
 			Sound.play_ui(&"ui_click", -4.0)
 			Game.select_slot(i))
-		_hotbar.add_child(slot)
+		row.add_child(slot)
 		_slots.append(slot)
 	var bag := _slot_button()
 	bag.icon = null
 	bag.text = "•••"
 	bag.tooltip_text = "Inventory"
+	bag.add_theme_stylebox_override("normal", button_box(Color(1.0, 0.96, 0.88)))
+	bag.add_theme_stylebox_override("pressed", button_box(LEAF, true))
 	bag.pressed.connect(toggle_inventory)
 	_hotbar.add_child(bag)
 	_hotbar.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE)
@@ -257,14 +276,18 @@ func _slot_button() -> Button:
 	b.expand_icon = true
 	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	b.focus_mode = Control.FOCUS_NONE
-	b.add_theme_stylebox_override("normal", _box(Color(CREAM, 0.78), 10))
-	b.add_theme_stylebox_override("pressed", _box(LEAF, 10))
-	b.add_theme_constant_override("icon_max_width", int(SLOT - 14))
+	b.add_theme_stylebox_override("normal", slot_box())
+	b.add_theme_stylebox_override("hover", slot_box(false, SLOT_BG.lightened(0.18)))
+	b.add_theme_stylebox_override("pressed", slot_box(true))
+	b.add_theme_stylebox_override("hover_pressed", slot_box(true))
+	b.add_theme_constant_override("icon_max_width", int(SLOT - 16))
 	var count := Label.new()
 	count.name = "Count"
-	count.add_theme_font_size_override("font_size", 17)
-	count.add_theme_color_override("font_outline_color", Color(1, 0.97, 0.9))
-	count.add_theme_constant_override("outline_size", 5)
+	# White numbers with a dark edge, bottom right, like Minecraft's.
+	count.add_theme_font_size_override("font_size", 18)
+	count.add_theme_color_override("font_color", Color(1, 1, 0.97))
+	count.add_theme_color_override("font_outline_color", Color(WOOD, 0.95))
+	count.add_theme_constant_override("outline_size", 6)
 	count.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
 	count.offset_left = -40
 	count.offset_top = -24
@@ -366,32 +389,41 @@ func _build_inventory() -> void:
 	_inventory = _overlay()
 	var panel := PanelContainer.new()
 	_inventory_panel = panel
-	panel.add_theme_stylebox_override("panel", _box(Color(0.93, 0.87, 0.77, 0.98), 22))
+	panel.add_theme_stylebox_override("panel", window_box())
 	_centered(_inventory, panel)
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 10)
+	box.add_theme_constant_override("separation", 8)
 	panel.add_child(box)
 
+	# Title on the left and the crafting / close buttons on the right, then
+	# the tabs, like Minecraft's creative inventory.
 	var head := HBoxContainer.new()
-	head.add_child(_tabs)
-	_tabs.add_theme_constant_override("separation", 6)
-	_tabs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	for tab: Array in Items.TABS:
-		var t := _button(tab[1], func() -> void: _show_tab(tab[0]))
-		t.toggle_mode = true
-		t.custom_minimum_size = Vector2(118, 50)
-		t.set_meta(&"tab", tab[0])
-		_tabs.add_child(t)
+	head.add_theme_constant_override("separation", 8)
+	_inv_title.add_theme_font_size_override("font_size", 26)
+	_inv_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(_inv_title)
 	head.add_child(_button("Crafting", func() -> void: open_crafting(2)))
 	head.add_child(_button("Close", toggle_inventory))
 	box.add_child(head)
+	_tabs.add_theme_constant_override("separation", 4)
+	for tab: Array in Items.TABS:
+		var t := _button(tab[1], func() -> void: _show_tab(tab[0]))
+		t.toggle_mode = true
+		t.custom_minimum_size = Vector2(124, 50)
+		t.add_theme_stylebox_override("normal", tab_box(false))
+		t.add_theme_stylebox_override("hover", tab_box(false))
+		t.add_theme_stylebox_override("pressed", tab_box(true))
+		t.add_theme_stylebox_override("hover_pressed", tab_box(true))
+		t.set_meta(&"tab", tab[0])
+		_tabs.add_child(t)
+	box.add_child(_tabs)
 
 	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(COLUMNS * (SLOT + 8) + 16, (SLOT + 8) * 3.6)
+	scroll.custom_minimum_size = Vector2(COLUMNS * (SLOT + 4) + 14, (SLOT + 4) * 3 + 4)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_grid.columns = COLUMNS
-	_grid.add_theme_constant_override("h_separation", 8)
-	_grid.add_theme_constant_override("v_separation", 8)
+	_grid.add_theme_constant_override("h_separation", 4)
+	_grid.add_theme_constant_override("v_separation", 4)
 	scroll.add_child(_grid)
 	box.add_child(scroll)
 
@@ -400,13 +432,16 @@ func _build_inventory() -> void:
 	box.add_child(_info)
 
 	var hint := Label.new()
-	hint.text = "Pick a slot below, then pick an item to put it there. (Controller: A picks, LB / RB change tabs, B closes.)"
+	hint.text = "Tap a thing to put it in your hotbar (the next free slot). Controller: move the cursor with the left stick, A picks, LB / RB change tabs, B closes."
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.add_theme_font_size_override("font_size", 17)
 	hint.modulate.a = 0.75
 	box.add_child(hint)
 	_inv_hotbar.add_theme_constant_override("separation", 4)
-	_inv_hotbar.alignment = BoxContainer.ALIGNMENT_CENTER
+	_inv_hotbar.alignment = BoxContainer.ALIGNMENT_BEGIN
+	var gap := Control.new()
+	gap.custom_minimum_size.y = 4
+	box.add_child(gap)
 	for i in Game.HOTBAR_SIZE:
 		var slot := _slot_button()
 		slot.toggle_mode = true
@@ -458,10 +493,21 @@ func _show_tab(tab: String, keep_focus := false) -> void:
 		_grid.add_child(cell)
 		if first == null:
 			first = cell
-	if _grid.get_child_count() == 0:
+	var filled := _grid.get_child_count()
+	if filled == 0:
 		_info.text = "Nothing here yet. Shake trees, dig, and make things at the crafting grid."
 	else:
 		_info.text = ""
+	# Fill out the rows with empty slots, so it's always a full grid like
+	# Minecraft's (three rows at least).
+	var total := maxi(COLUMNS * 3, ceili(float(filled) / COLUMNS) * COLUMNS)
+	for i in total - filled:
+		var empty := Panel.new()
+		empty.custom_minimum_size = Vector2(SLOT, SLOT)
+		empty.add_theme_stylebox_override("panel", slot_box())
+		empty.mouse_filter = Control.MOUSE_FILTER_PASS
+		_grid.add_child(empty)
+	_inv_title.text = "Creative inventory" if Game.is_creative() else "Inventory"
 	if first != null and keep_focus and not Controls.has_controller():
 		first.grab_focus.call_deferred()
 
@@ -478,13 +524,13 @@ func _describe(id: StringName) -> String:
 func _build_menu() -> void:
 	_menu = _overlay()
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", _box(Color(0.93, 0.87, 0.77, 0.98), 22))
+	panel.add_theme_stylebox_override("panel", window_box())
 	_centered(_menu, panel)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 12)
 	panel.add_child(box)
 	var title := Label.new()
-	title.text = "Paused"
+	title.text = "Game menu"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 30)
 	box.add_child(title)
@@ -542,6 +588,8 @@ func _drop_focus() -> void:
 
 func _overlay() -> Control:
 	var o := ColorRect.new()
+	# Above the hotbar (whose chosen slot is raised over its neighbours).
+	o.z_index = 5
 	o.color = Color(0.16, 0.11, 0.07, 0.45)
 	o.visible = false
 	o.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -564,7 +612,9 @@ func _centered(overlay: Control, panel: Control) -> void:
 func _refresh() -> void:
 	for i in Game.HOTBAR_SIZE:
 		_show_item(_slots[i], Game.hotbar[i])
-		_slots[i].add_theme_stylebox_override("normal", _box(LEAF if i == Game.selected_slot else Color(CREAM, 0.78), 10))
+		_slots[i].add_theme_stylebox_override("normal", slot_box(true) if i == Game.selected_slot else slot_box(false, Color(0.93, 0.87, 0.77, 0.9)))
+		# The chosen slot's frame sits on top of its neighbours.
+		_slots[i].z_index = 1 if i == Game.selected_slot else 0
 		var inv_slot := _inv_hotbar.get_child(i) as Button
 		_show_item(inv_slot, Game.hotbar[i])
 		inv_slot.set_pressed_no_signal(i == Game.selected_slot)
@@ -595,22 +645,128 @@ static func make_theme() -> Theme:
 	var theme := Theme.new()
 	theme.default_font_size = 21
 	for type in ["Button"]:
-		theme.set_stylebox("normal", type, _box(CREAM))
-		theme.set_stylebox("hover", type, _box(CREAM.lightened(0.3)))
-		theme.set_stylebox("pressed", type, _box(LEAF))
-		theme.set_stylebox("hover_pressed", type, _box(LEAF))
-		theme.set_stylebox("disabled", type, _box(Color(CREAM, 0.6)))
-		var focus := _box(Color(0, 0, 0, 0))
+		theme.set_stylebox("normal", type, button_box(Color(1.0, 0.96, 0.88)))
+		theme.set_stylebox("hover", type, button_box(Color(1.0, 0.99, 0.95)))
+		theme.set_stylebox("pressed", type, button_box(LEAF, true))
+		theme.set_stylebox("hover_pressed", type, button_box(LEAF, true))
+		theme.set_stylebox("disabled", type, button_box(Color(0.9, 0.86, 0.8, 0.8)))
+		var focus := button_box(Color(0, 0, 0, 0))
 		focus.border_color = Color(1, 1, 1, 0.95)
-		focus.set_border_width_all(4)
-		focus.shadow_size = 0
+		focus.draw_center = false
 		theme.set_stylebox("focus", type, focus)
 		for c in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
 			theme.set_color(c, type, INK)
 		theme.set_color("font_disabled_color", type, Color(INK, 0.5))
-	theme.set_stylebox("panel", "PanelContainer", _box(Color(CREAM, 0.85)))
+	theme.set_stylebox("panel", "PanelContainer", window_box())
 	theme.set_color("font_color", "Label", INK)
+	# Sliders: a sunken wood track that fills green, with a round cream knob.
+	var track := StyleBoxFlat.new()
+	track.bg_color = Color(WOOD, 0.35)
+	track.set_corner_radius_all(6)
+	track.content_margin_top = 5
+	track.content_margin_bottom = 5
+	track.border_color = Color(WOOD, 0.6)
+	track.border_width_top = 2
+	var fill := track.duplicate() as StyleBoxFlat
+	fill.bg_color = LEAF
+	theme.set_stylebox("slider", "HSlider", track)
+	theme.set_stylebox("grabber_area", "HSlider", fill)
+	theme.set_stylebox("grabber_area_highlight", "HSlider", fill)
+	var knob := _knob_texture(34)
+	theme.set_icon("grabber", "HSlider", knob)
+	theme.set_icon("grabber_highlight", "HSlider", knob)
 	return theme
+
+
+static func _knob_texture(size: int) -> Texture2D:
+	var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
+	var c := Vector2(size, size) * 0.5
+	for y in size:
+		for x in size:
+			var d := Vector2(x + 0.5, y + 0.5).distance_to(c)
+			var r := size * 0.5 - 1.0
+			var col := Color(0, 0, 0, 0)
+			if d <= r:
+				col = WOOD if d > r - 3.0 else Color(1.0, 0.97, 0.9)
+				col.a = clampf(r - d + 0.5, 0.0, 1.0)
+			img.set_pixel(x, y, col)
+	return ImageTexture.create_from_image(img)
+
+
+# Minecraft-shaped, Willow-coloured pieces: chunky raised buttons with a
+# thick bottom edge, windows with a dark wood outline and a drop shadow, and
+# slots sunk into the panel (dark inner edge on top and left).
+const WOOD := Color(0.36, 0.25, 0.17)
+const PANEL := Color(0.97, 0.92, 0.83, 0.99)
+const SLOT_BG := Color(0.84, 0.75, 0.62)
+const SLOT_EDGE := Color(0.55, 0.42, 0.31)
+
+
+static func window_box() -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = PANEL
+	s.set_corner_radius_all(12)
+	s.border_color = WOOD
+	s.set_border_width_all(4)
+	s.content_margin_left = 18
+	s.content_margin_right = 18
+	s.content_margin_top = 14
+	s.content_margin_bottom = 16
+	s.shadow_color = Color(0.16, 0.1, 0.05, 0.4)
+	s.shadow_size = 2
+	s.shadow_offset = Vector2(0, 7)
+	return s
+
+
+## A chunky button: down = pushed in (thin bottom edge, sits lower).
+static func button_box(color: Color, down := false) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = color
+	s.set_corner_radius_all(9)
+	s.border_color = Color(WOOD, 0.92)
+	s.set_border_width_all(3)
+	s.border_width_bottom = 3 if down else 7
+	s.border_width_top = 6 if down else 3
+	s.content_margin_left = 14
+	s.content_margin_right = 14
+	s.content_margin_top = 6
+	s.content_margin_bottom = 6
+	return s
+
+
+## A slot sunk into the panel, or the chosen one with a bright frame that
+## stands out past its neighbours, like Minecraft's hotbar.
+static func slot_box(chosen := false, bg := SLOT_BG) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.set_corner_radius_all(7)
+	if chosen:
+		s.bg_color = Color(1.0, 0.97, 0.88)
+		s.border_color = Color(1.0, 1.0, 0.98)
+		s.set_border_width_all(5)
+		s.set_expand_margin_all(3)
+		s.shadow_color = Color(WOOD, 0.9)
+		s.shadow_size = 3
+	else:
+		s.bg_color = bg
+		s.border_color = SLOT_EDGE
+		s.border_width_top = 4
+		s.border_width_left = 4
+		s.border_width_right = 1
+		s.border_width_bottom = 1
+	s.content_margin_left = 6
+	s.content_margin_right = 6
+	s.content_margin_top = 6
+	s.content_margin_bottom = 6
+	return s
+
+
+## A tab on top of a window: the open one is the window's own colour.
+static func tab_box(open: bool) -> StyleBoxFlat:
+	var s := button_box(PANEL if open else Color(0.86, 0.79, 0.68), open)
+	s.border_width_bottom = 0 if open else 3
+	s.corner_radius_bottom_left = 0
+	s.corner_radius_bottom_right = 0
+	return s
 
 
 static func _box(color: Color, radius := 18) -> StyleBoxFlat:

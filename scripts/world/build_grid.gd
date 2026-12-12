@@ -28,10 +28,14 @@ func can_place(cell: Vector3i, item_id: StringName) -> bool:
 	return true
 
 
-func place(cell: Vector3i, item_id: StringName, rot: int) -> bool:
+## top: a slab sitting in the upper half of its cell, or stairs upside down,
+## like placing them against the top half of a side or under a ceiling.
+func place(cell: Vector3i, item_id: StringName, rot: int, top := false) -> bool:
 	if not can_place(cell, item_id):
 		return false
 	cells[cell] = { "item": item_id, "rot": posmod(rot, 4) }
+	if top and can_flip(item_id):
+		cells[cell]["top"] = true
 	for i in range(1, Blocks.height(Items.get_item(item_id))):
 		cells[cell + Vector3i(0, i, 0)] = { "part_of": cell }
 	_mark_dirty(cell)
@@ -79,6 +83,21 @@ func _mark_dirty(cell: Vector3i) -> void:
 		_dirty[region_of(cell + d)] = true
 
 
+## Slabs and stairs can go in the top half (upside-down stairs).
+static func can_flip(item_id: StringName) -> bool:
+	return Items.get_item(item_id).get("piece", "") in ["slab", "stairs"]
+
+
+func is_top(cell: Vector3i) -> bool:
+	return cells.get(cell, {}).get("top", false)
+
+
+## Turns a single slab into a full block of the same material ("double slab").
+func merge_slab(cell: Vector3i, full_item: StringName) -> void:
+	cells[cell] = { "item": full_item, "rot": 0 }
+	_mark_dirty(cell)
+
+
 ## Which cell a ray hit, given the hit point and normal on a piece.
 func cell_from_hit(point: Vector3, normal: Vector3) -> Vector3i:
 	var p := point - normal * 0.02
@@ -105,7 +124,12 @@ func joined_sides(cell: Vector3i) -> int:
 	return mask
 
 
-static func cell_transform(cell: Vector3i, rot: int) -> Transform3D:
+static func cell_transform(cell: Vector3i, rot: int, top := false) -> Transform3D:
+	if top:
+		# Turned over (half a turn about the side axis), so it hangs from the
+		# top of the cell; the extra half turn keeps it facing the same way.
+		var flip := Basis(Vector3.UP, (rot + 2) * PI * 0.5) * Basis(Vector3.RIGHT, PI)
+		return Transform3D(flip, Vector3(cell.x + 0.5, cell.y + 1, cell.z + 0.5))
 	return Transform3D(Basis(Vector3.UP, rot * PI * 0.5), Vector3(cell.x + 0.5, cell.y, cell.z + 0.5))
 
 
@@ -132,7 +156,7 @@ func _rebuild(region: Vector2i) -> void:
 		var info: Dictionary = cells[cell]
 		if info.has("part_of") or region_of(cell) != region:
 			continue
-		var xform := cell_transform(cell, info["rot"])
+		var xform := cell_transform(cell, info["rot"], info.get("top", false))
 		var joined := 0
 		if Blocks.is_full_block(info["item"]):
 			# Full blocks join up with their neighbours: no rounded seams between them.

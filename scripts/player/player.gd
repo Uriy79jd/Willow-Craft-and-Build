@@ -150,12 +150,33 @@ func _physics_process(delta: float) -> void:
 	if flying:
 		_want_jump = false
 
+	_keep_on_edge(delta)
 	move_and_slide()
 	_landing_sound()
 	_step_up(dir)
 	_auto_jump(dir)
 	_check_stuck(delta)
 	_animate(delta)
+
+
+## Crouching keeps you from walking off an edge, like sneaking in Minecraft:
+## a step that would leave nothing under your feet is stopped, one direction
+## at a time, so you can still slide along the edge.
+func _keep_on_edge(delta: float) -> void:
+	if not crouching or flying or not is_on_floor() or velocity.y > 0.0:
+		return
+	var drop := Vector3.DOWN * (step_height + 0.05)
+	var dx := Vector3(velocity.x * delta, 0, 0)
+	var dz := Vector3(0, 0, velocity.z * delta)
+	if dx.length() > 0.0 and not test_move(global_transform.translated(dx * 1.5), drop):
+		velocity.x = 0.0
+		dx = Vector3.ZERO
+	if dz.length() > 0.0 and not test_move(global_transform.translated(dz * 1.5), drop):
+		velocity.z = 0.0
+		dz = Vector3.ZERO
+	if (dx + dz).length() > 0.0 and not test_move(global_transform.translated((dx + dz) * 1.5), drop):
+		velocity.x = 0.0
+		velocity.z = 0.0
 
 
 ## Lets the player walk up half-block steps, slabs and stairs.

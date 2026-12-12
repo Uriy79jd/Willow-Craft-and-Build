@@ -2,7 +2,8 @@
 
 Everything here is drawn from scratch with noise and simple shapes, so the art is
 ours. Run from the project folder:  python3 tools/make_textures.py
-Writes textures/<name>.png and textures/<name>_n.png, plus textures/preview.png.
+Writes textures/<name>.png, <name>_n.png (normals) and <name>_h.png (height),
+plus textures/preview.png.
 """
 import os
 import sys
@@ -74,6 +75,11 @@ def save(name, rgb, height, strength):
     rgb = np.clip(rgb, 0, 255).astype(np.uint8)
     Image.fromarray(rgb, "RGB").save(os.path.join(OUT, f"{name}.png"))
     Image.fromarray(normal_map(height, strength), "RGB").save(os.path.join(OUT, f"{name}_n.png"))
+    # Height map (white = surface, black = deepest), used for real depth:
+    # the block shader sinks brick grout, plank gaps and tile joints into the
+    # surface with parallax, so they stay recessed as you walk past.
+    h = (height - height.min()) / max(height.max() - height.min(), 1e-6)
+    Image.fromarray((h * 255).astype(np.uint8), "L").save(os.path.join(OUT, f"{name}_h.png"))
     print("wrote", name)
 
 
