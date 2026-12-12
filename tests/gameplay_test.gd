@@ -26,6 +26,13 @@ func _run() -> void:
 	var game: Node = get_tree().root.get_node("Game")
 	_check(player.is_on_floor(), "player stands on the ground (at %s)" % player.global_position)
 
+	# Clear grass and flowers around the feet so the checks below aim at soil.
+	var feet: Vector3i = world.cell_of(player.global_position)
+	for dx in range(-6, 7):
+		for dz in range(-6, 7):
+			for dy in range(-3, 4):
+				world.break_plant(feet + Vector3i(dx, dy, dz))
+
 	# Look down in front of the feet.
 	var cam: CameraRig = main.camera
 	cam.pitch = -1.1
@@ -111,6 +118,56 @@ func _run() -> void:
 	await get_tree().process_frame
 	_check(not main.hud.is_inventory_open() and not game.ui_open, "B / Circle closes the inventory")
 
+	# With a controller the inventory is used with a stick cursor that stays
+	# inside the window, and A picks what's under it, like Minecraft on console.
+	Controls.pretend_controller = true
+	var mode_before: Game.Mode = game.mode
+	game.set_mode(game.Mode.CREATIVE)
+	main.hud.toggle_inventory("build")
+	for i in 3:
+		await get_tree().process_frame
+	var cursor: PadCursor = main.hud.pad_cursor
+	_check(cursor.is_active(), "a controller shows the inventory cursor")
+	var win: Rect2 = main.hud._inventory_panel.get_global_rect()
+	_check(win.has_point(cursor.cursor_position()), "the cursor starts inside the inventory")
+	var stick := InputEventJoypadMotion.new()
+	stick.axis = JOY_AXIS_LEFT_X
+	stick.axis_value = -1.0
+	Input.parse_input_event(stick)
+	var start_x := cursor.cursor_position().x
+	for i in 40:
+		await get_tree().process_frame
+	_check(cursor.cursor_position().x < start_x - 20.0, "the left stick moves the cursor")
+	_check(win.grow(1.0).has_point(cursor.cursor_position()), "the cursor can't leave the inventory window")
+	stick.axis_value = 0.0
+	Input.parse_input_event(stick)
+	game.select_slot(0)
+	for i in 4:
+		await get_tree().process_frame
+	var inv_cell: Control = null
+	for c: Node in main.hud._grid.get_children():
+		if c.has_meta("item") and not c.is_queued_for_deletion():
+			inv_cell = c
+			break
+	if inv_cell == null:
+		_check(false, "the inventory has something to pick")
+		inv_cell = main.hud._inventory_panel
+	var want: StringName = inv_cell.get_meta("item", &"")
+	cursor.move_to(inv_cell.get_global_rect().get_center())
+	for down in [true, false]:
+		var a := InputEventJoypadButton.new()
+		a.button_index = JOY_BUTTON_A
+		a.pressed = down
+		Input.parse_input_event(a)
+		await get_tree().process_frame
+	_check(want != &"" and game.held() == want, "A on a slot picks it into the hotbar (%s)" % [want])
+	_check(player.is_on_floor() or player.velocity.y <= 0.1, "A with the cursor doesn't jump")
+	main.hud.toggle_inventory()
+	await get_tree().process_frame
+	_check(not cursor.is_active(), "the cursor hides when the inventory closes")
+	Controls.pretend_controller = false
+	game.set_mode(mode_before)
+
 	# Sand with nothing under it falls, like Minecraft.
 	var sc: Vector3i = world.cell_of(player.global_position) + Vector3i(2, 4, 2)
 	world.set_block(sc, TerrainGenerator.Block.SAND)
@@ -159,6 +216,25 @@ func _run() -> void:
 			break
 	var placed := world.build.cells.size() > 0
 	_check(placed, "placing a brick block works")
+
+	# Creative breaking is instant, like Minecraft: one hit takes the block.
+	if placed:
+		var before_count: int = world.build.cells.size()
+		var aim: Dictionary = main._ray_from_center()
+		if main._kind(aim) == "build":
+			main._hold = { "source": "pad", "key": "", "progress": 0.0 }
+			main._update_hold(0.016)
+			main._end_hold()
+			_check(world.build.cells.size() == before_count - 1, "in creative a block breaks at once")
+	_check(main.USE_REPEAT <= 0.21, "holding Use places a block every 0.2 s, like Minecraft")
+	# The camera can look straight down, and turns with no smoothing.
+	var yaw0: float = cam.yaw
+	cam.look(Vector2(100, 0))
+	_check(absf(angle_difference(yaw0, cam.yaw)) > 0.2, "dragging turns the view right away")
+	cam.look(Vector2(0, 10000))
+	_check(cam.pitch < -1.55, "you can look straight down")
+	cam.pitch = -0.6
+	cam.yaw = yaw0
 
 	# The held item shows the tool in first person.
 	_check(cam.held != null and cam.held._mesh.mesh != null, "the selected tool shows in your hand")

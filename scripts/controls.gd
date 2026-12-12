@@ -99,5 +99,9 @@ static func _axis(axis: JoyAxis, direction: float) -> InputEventJoypadMotion:
 
 
 ## True once any controller is plugged in or paired.
+## Tests set this to act as if a controller were plugged in.
+static var pretend_controller := false
+
+
 static func has_controller() -> bool:
-	return not Input.get_connected_joypads().is_empty()
+	return pretend_controller or not Input.get_connected_joypads().is_empty()

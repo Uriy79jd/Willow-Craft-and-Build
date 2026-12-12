@@ -363,7 +363,7 @@ func _settings_menu() -> Control:
 	var parts := _panel("Settings", 560)
 	var box: VBoxContainer = parts[1]
 	box.add_child(_slider_row("Sound volume", "sound_volume", 0.0, 1.0))
-	box.add_child(_slider_row("Look speed", "look_sensitivity", 0.4, 2.0))
+	box.add_child(sensitivity_row())
 	box.add_child(render_distance_row())
 	var aim := _button("", Callable())
 	var aim_text := func() -> void:
@@ -392,6 +392,29 @@ func _slider_row(label_text: String, key: String, lo: float, hi: float) -> Contr
 	slider.custom_minimum_size.y = 40
 	slider.value_changed.connect(func(v: float) -> void:
 		Saves.settings[key] = v
+		Saves.save_settings())
+	col.add_child(slider)
+	return col
+
+
+## "Sensitivity: 100%" for turning the view with a finger or the right stick,
+## like Minecraft's setting. Shared with the pause menu.
+static func sensitivity_row() -> Control:
+	var col := VBoxContainer.new()
+	var label := Label.new()
+	col.add_child(label)
+	var slider := HSlider.new()
+	slider.min_value = 0.3
+	slider.max_value = 2.5
+	slider.step = 0.05
+	slider.value = float(Saves.settings.get("look_sensitivity", 1.0))
+	slider.focus_mode = Control.FOCUS_ALL
+	slider.custom_minimum_size.y = 40
+	var show := func(v: float) -> void: label.text = "Sensitivity: %d%%" % roundi(v * 100.0)
+	show.call(slider.value)
+	slider.value_changed.connect(func(v: float) -> void:
+		show.call(v)
+		Saves.settings["look_sensitivity"] = v
 		Saves.save_settings())
 	col.add_child(slider)
 	return col

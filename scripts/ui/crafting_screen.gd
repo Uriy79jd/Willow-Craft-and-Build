@@ -29,13 +29,17 @@ var _hint := Label.new()
 var _craft_button: Button
 
 
+## The window itself, so the controller cursor can stay inside it.
+var panel: PanelContainer
+
+
 func _ready() -> void:
 	color = Color(0.16, 0.11, 0.07, 0.5)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	visible = false
 
-	var panel := PanelContainer.new()
+	panel = PanelContainer.new()
 	panel.add_theme_stylebox_override("panel", hud._box(Color(0.94, 0.88, 0.78, 0.98), 24))
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -174,8 +178,6 @@ func open(size: int) -> void:
 	# Fill the screen (it may have changed size since we were made).
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_refresh()
-	if Controls.has_controller() and _book.get_child_count() > 0:
-		(_book.get_child(0) as Control).grab_focus.call_deferred()
 
 
 func close() -> void:
@@ -186,8 +188,9 @@ func close() -> void:
 	closed.emit()
 
 
-## B / Circle (or X / Square again, or Start) closes, like Minecraft. The
-## D-pad or left stick moves the highlight and A / Cross picks.
+## B / Circle (or X / Square again, or Start) closes, like Minecraft. With a
+## controller everything else is done with the stick cursor (PadCursor): the
+## left stick moves it and A / Cross picks what's under it.
 func _input(event: InputEvent) -> void:
 	if not visible or not event.is_pressed() or event.is_echo():
 		return
@@ -199,11 +202,16 @@ func _input(event: InputEvent) -> void:
 		close()
 		get_viewport().set_input_as_handled()
 		return
-	var focused := get_viewport().gui_get_focus_owner()
-	if focused == null or not is_ancestor_of(focused):
-		var first: Control = (_book.get_child(0) as Control) if _book.get_child_count() > 0 else (_grid_buttons[0] if not _grid_buttons.is_empty() else null)
-		if first != null:
-			first.grab_focus()
+	if event is InputEventKey:
+		var focused := get_viewport().gui_get_focus_owner()
+		if focused == null or not is_ancestor_of(focused):
+			var first: Control = (_book.get_child(0) as Control) if _book.get_child_count() > 0 else (_grid_buttons[0] if not _grid_buttons.is_empty() else null)
+			if first != null:
+				first.grab_focus()
+			get_viewport().set_input_as_handled()
+	elif event is InputEventJoypadButton:
+		# Buttons other than A (which the cursor uses) do nothing here, so
+		# they never reach the world behind the screen.
 		get_viewport().set_input_as_handled()
 
 

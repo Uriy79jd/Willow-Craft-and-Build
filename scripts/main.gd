@@ -9,11 +9,14 @@ extends Node3D
 const REACH_SURVIVAL := 5.5
 const REACH_CREATIVE := 9.0
 const RAY_MASK := 1 | 4 | 8 # ground + trees/rocks + built pieces
-## Holding Use keeps placing: first after USE_FIRST_REPEAT, then every USE_REPEAT.
-const USE_REPEAT := 0.28
-const USE_FIRST_REPEAT := 0.4
-## A short pause between blocks when you keep holding Break, like Minecraft.
+## Holding Use keeps placing at Minecraft's pace: one block every 4 ticks
+## (0.2 s), right from the start.
+const USE_REPEAT := 0.2
+const USE_FIRST_REPEAT := 0.2
+## A short pause between blocks when you keep holding Break, like Minecraft
+## (5 ticks in survival; in creative blocks break at once, 6 ticks apart).
 const BREAK_PAUSE := 0.25
+const CREATIVE_BREAK_PAUSE := 0.3
 const DOUBLE_TAP := 0.3
 const TREE_HIT_TIME := 0.75
 
@@ -418,6 +421,14 @@ func _update_hold(delta: float) -> void:
 		_hold["key"] = key
 		_hold["progress"] = 0.0
 		_hold["warned"] = false
+	if Game.is_creative() and needed >= 0.0 and key != "" and kind != "tree":
+		# Creative: anything breaks the moment you hit it, like Minecraft.
+		_hold["progress"] = 0.0
+		_hold["pause"] = CREATIVE_BREAK_PAUSE
+		_crack.visible = false
+		_show_progress(-1.0)
+		_break(hit, kind, ground_material)
+		return
 	if needed < 0.0:
 		_show_progress(-1.0)
 		if kind == "ground" and not _hold.get("warned", false):

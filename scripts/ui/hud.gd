@@ -43,6 +43,8 @@ var _toast := Label.new()
 var _toast_tween: Tween
 var _crosshair: Crosshair
 var _inventory: Control
+var _inventory_panel: Control
+var pad_cursor: PadCursor
 var _tabs := HBoxContainer.new()
 var _grid := GridContainer.new()
 var _info := Label.new()
@@ -86,6 +88,10 @@ func _ready() -> void:
 	crafting.hud = self
 	_root.add_child(crafting)
 	crafting.closed.connect(func() -> void: menu_changed.emit(is_blocking()))
+	# Last, so it sees controller presses before the windows do.
+	pad_cursor = PadCursor.new()
+	pad_cursor.area = _pad_area
+	_root.add_child(pad_cursor)
 
 	Game.inventory_changed.connect(_refresh)
 	Game.hotbar_changed.connect(_refresh)
@@ -97,8 +103,10 @@ func _ready() -> void:
 	_refresh()
 
 
-## Menus with a controller, like Minecraft on console: the D-pad or left stick
-## moves between slots and buttons, A / Cross picks, B / Circle goes back,
+## Menus with a controller, like Minecraft on console: in the inventory and
+## crafting screens the left stick moves a cursor (PadCursor) and A / Cross
+## picks what's under it; in the pause menu the D-pad moves between buttons.
+## B / Circle goes back,
 ## LB / RB switch inventory tabs, Y / Triangle closes the inventory, and
 ## Start / Options closes the pause menu. Handled here, before anything else,
 ## so menu buttons never reach the world (no jumping while picking).
@@ -119,14 +127,24 @@ func _input(event: InputEvent) -> void:
 			var ids: Array = Items.TABS.map(func(t: Array) -> String: return t[0])
 			var step := 1 if event.is_action_pressed("hotbar_next") else -1
 			_show_tab(ids[posmod(ids.find(_tab) + step, ids.size())], true)
-		elif _ensure_focus(_inventory):
-			return # the highlighted button takes it (A picks, D-pad moves)
+		elif event is InputEventKey and _ensure_focus(_inventory):
+			return # keyboard only; a controller uses the stick cursor
 	elif is_menu_open():
 		if back or event.is_action_pressed("pause"):
 			toggle_menu()
 		elif _ensure_focus(_menu):
 			return
 	get_viewport().set_input_as_handled()
+
+
+## The window the controller cursor is kept inside: the crafting screen or
+## the inventory, whichever is open.
+func _pad_area() -> Control:
+	if is_crafting_open():
+		return crafting.panel
+	if is_inventory_open():
+		return _inventory_panel
+	return null
 
 
 ## Puts the highlight on the first button when a controller is used and
@@ -347,6 +365,7 @@ func _build_toast() -> void:
 func _build_inventory() -> void:
 	_inventory = _overlay()
 	var panel := PanelContainer.new()
+	_inventory_panel = panel
 	panel.add_theme_stylebox_override("panel", _box(Color(0.93, 0.87, 0.77, 0.98), 22))
 	_centered(_inventory, panel)
 	var box := VBoxContainer.new()
@@ -428,6 +447,7 @@ func _show_tab(tab: String, keep_focus := false) -> void:
 			continue
 		var cell := _slot_button()
 		cell.focus_mode = Control.FOCUS_ALL
+		cell.set_meta("item", id)
 		_show_item(cell, id)
 		cell.tooltip_text = info["name"]
 		cell.pressed.connect(func() -> void:
@@ -442,7 +462,7 @@ func _show_tab(tab: String, keep_focus := false) -> void:
 		_info.text = "Nothing here yet. Shake trees, dig, and make things at the crafting grid."
 	else:
 		_info.text = ""
-	if first != null and (Controls.has_controller() or keep_focus):
+	if first != null and keep_focus and not Controls.has_controller():
 		first.grab_focus.call_deferred()
 
 
@@ -487,6 +507,7 @@ func _build_menu() -> void:
 		aim_text.call())
 	aim_text.call()
 	box.add_child(aim)
+	box.add_child(TitleScreen.sensitivity_row())
 	box.add_child(TitleScreen.render_distance_row())
 	var quit := _button("Save and quit to title", func() -> void:
 		toggle_menu()

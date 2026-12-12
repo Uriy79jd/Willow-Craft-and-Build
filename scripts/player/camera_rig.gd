@@ -6,9 +6,18 @@ extends Camera3D
 
 enum View { FIRST, THIRD }
 
-@export var look_sensitivity := 0.0042
-## Right stick turning speed (radians per second at full tilt).
-@export var stick_look_speed := 2.8
+## Turning works like Minecraft's: the view follows your finger or the stick
+## directly, with no smoothing or drift, and you can look straight up and down.
+## Radians per screen point dragged (about 220 degrees across the screen).
+@export var look_sensitivity := 0.003
+## Right stick turning speed at full tilt, radians per second (about 200
+## degrees a second), the same up and down as side to side.
+@export var stick_look_speed := 3.5
+## The stick ignores tiny pushes, then speeds up gently so small pushes aim
+## finely and a full push turns fast, like Minecraft on console.
+const STICK_DEADZONE := 0.12
+const STICK_CURVE := 2.0
+const PITCH_LIMIT := PI * 0.5 - 0.001
 @export var min_distance := 2.5
 @export var max_distance := 9.0
 
@@ -20,10 +29,14 @@ var pitch := -0.15
 var distance := 4.5
 
 
+static func sensitivity() -> float:
+	return float(Saves.settings.get("look_sensitivity", 1.0))
+
+
 func look(relative: Vector2) -> void:
-	var k := look_sensitivity * float(Saves.settings.get("look_sensitivity", 1.0))
-	yaw -= relative.x * k
-	pitch = clampf(pitch - relative.y * k, -1.45, 1.35)
+	var k := look_sensitivity * sensitivity()
+	yaw = wrapf(yaw - relative.x * k, -PI, PI)
+	pitch = clampf(pitch - relative.y * k, -PITCH_LIMIT, PITCH_LIMIT)
 
 
 func zoom(factor: float) -> void:
@@ -64,12 +77,13 @@ func _update_player_visibility() -> void:
 func _process(delta: float) -> void:
 	if target == null:
 		return
-	# Right stick (or arrow keys) look, with a gentle curve for fine aiming.
-	var stick := Vector2.ZERO if Game.ui_open else Input.get_vector("look_left", "look_right", "look_up", "look_down")
-	if stick.length() > 0.0:
-		stick = stick.normalized() * pow(stick.length(), 1.6)
-		yaw -= stick.x * stick_look_speed * delta
-		pitch = clampf(pitch - stick.y * stick_look_speed * 0.75 * delta, -1.45, 1.35)
+	var stick := Vector2.ZERO if Game.ui_open else Input.get_vector("look_left", "look_right", "look_up", "look_down", 0.0)
+	var amount := stick.length()
+	if amount > STICK_DEADZONE:
+		var t := clampf((amount - STICK_DEADZONE) / (1.0 - STICK_DEADZONE), 0.0, 1.0)
+		var turn := stick / amount * pow(t, STICK_CURVE) * stick_look_speed * sensitivity() * delta
+		yaw = wrapf(yaw - turn.x, -PI, PI)
+		pitch = clampf(pitch - turn.y, -PITCH_LIMIT, PITCH_LIMIT)
 	var eye_height := target.eye_height - (0.28 if target.crouching else 0.0)
 	var eye := target.global_position + Vector3.UP * eye_height
 	var look_basis := Basis.from_euler(Vector3(pitch, yaw, 0.0))
