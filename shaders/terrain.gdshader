@@ -26,7 +26,6 @@ uniform vec3 iron_color : source_color = vec3(0.88, 0.7, 0.58);
 uniform vec3 gold_color : source_color = vec3(1.0, 0.82, 0.28);
 // Deep stone turns cooler and darker.
 uniform vec3 deep_tint : source_color = vec3(0.6, 0.63, 0.72);
-uniform float seam = 0.1;
 
 varying vec3 world_pos;
 varying vec3 local_normal;
@@ -60,7 +59,9 @@ void fragment() {
 	vec3 cell = floor(world_pos - local_normal * 0.01);
 	float wobble = fract(sin(dot(cell.xz, vec2(12.9898, 78.233)) + cell.y * 3.1) * 43758.5);
 
-	vec3 grass = texture(grass_tex, uv).rgb * mix(dry_tint, lush_tint, UV.y);
+	// On top, grass spreads over 3 x 3 blocks so the pattern doesn't repeat per block.
+	vec2 grass_uv = top ? world_pos.xz / 3.0 : uv;
+	vec3 grass = texture(grass_tex, grass_uv).rgb * mix(dry_tint, lush_tint, UV.y);
 	grass *= 0.88 + texture(grass_tex, world_pos.xz * 0.035).g * 0.25;
 	vec3 col;
 	vec3 nrm;
@@ -69,7 +70,7 @@ void fragment() {
 
 	if (id == GRASS || id == SNOW) {
 		vec3 cover = id == GRASS ? grass : vec3(0.94, 0.96, 1.0) * (0.92 + 0.08 * texture(sand_tex, uv).r);
-		vec3 cover_n = id == GRASS ? texture(grass_n, uv).rgb : vec3(0.5, 0.5, 1.0);
+		vec3 cover_n = id == GRASS ? texture(grass_n, grass_uv).rgb : vec3(0.5, 0.5, 1.0);
 		if (top) {
 			col = cover;
 			nrm = cover_n;
@@ -89,8 +90,9 @@ void fragment() {
 		col = texture(dirt_tex, uv).rgb;
 		nrm = texture(dirt_n, uv).rgb;
 	} else if (id == SAND) {
-		col = texture(sand_tex, uv).rgb;
-		nrm = texture(sand_n, uv).rgb;
+		vec2 sand_uv = top ? world_pos.xz / 3.0 : uv;
+		col = texture(sand_tex, sand_uv).rgb;
+		nrm = texture(sand_n, sand_uv).rgb;
 	} else {
 		vec3 rock = texture(rock_tex, uv).rgb;
 		rock *= mix(vec3(1.0), deep_tint, smoothstep(-30.0, -160.0, world_pos.y));
@@ -111,10 +113,13 @@ void fragment() {
 		col = rock;
 	}
 
-	// Each block a touch lighter or darker, and a soft line where blocks meet.
-	col *= 0.95 + wobble * 0.1;
-	float d = min(min(inside.x, 1.0 - inside.x), min(inside.y, 1.0 - inside.y));
-	col *= 1.0 - seam * (1.0 - smoothstep(0.0, 0.05, d));
+	// No lines drawn between blocks, like Minecraft: blocks read as blocks from
+	// their edges and the soft corner shade where they meet. Stone and dirt
+	// still vary a touch block to block; grass, snow and sand tops stay even.
+	bool smooth_top = top && (id == GRASS || id == SNOW || id == SAND);
+	if (!smooth_top) {
+		col *= 0.97 + wobble * 0.06;
+	}
 
 	ALBEDO = col * COLOR.r;
 	ROUGHNESS = rough;

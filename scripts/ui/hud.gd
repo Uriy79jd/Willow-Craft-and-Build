@@ -431,8 +431,8 @@ func _show_tab(tab: String, keep_focus := false) -> void:
 		_show_item(cell, id)
 		cell.tooltip_text = info["name"]
 		cell.pressed.connect(func() -> void:
-			Game.set_slot(Game.selected_slot, id)
-			_info.text = "%s  → slot %d" % [info["name"], Game.selected_slot + 1])
+			var slot := Game.pick_into_hotbar(id)
+			_info.text = "%s  → slot %d" % [info["name"], slot + 1])
 		cell.focus_entered.connect(func() -> void: _info.text = _describe(id))
 		cell.mouse_entered.connect(func() -> void: _info.text = _describe(id))
 		_grid.add_child(cell)
@@ -487,6 +487,7 @@ func _build_menu() -> void:
 		aim_text.call())
 	aim_text.call()
 	box.add_child(aim)
+	box.add_child(TitleScreen.render_distance_row())
 	var quit := _button("Save and quit to title", func() -> void:
 		toggle_menu()
 		save_and_quit.emit())

@@ -9,6 +9,10 @@ signal chunk_loaded(coord: Vector3i)
 const N := TerrainGenerator.CHUNK_SIZE
 ## Columns of chunks kept around the player (radius, in chunks). 5 = ~170 m wide.
 @export var view_radius := 5
+var _want_center := Vector3i(1 << 30, 0, 0)
+var _want_radius := -1
+var _want_list: Array[Vector3i] = []
+var _want_index := 0
 @export var max_jobs := 3
 @export var builds_per_frame := 3
 
@@ -165,16 +169,20 @@ func _stream_around(center: Vector3i) -> void:
 				_chunks.erase(coord)
 	if _jobs.size() >= max_jobs:
 		return
-	var wanted := _wanted_coords(center, view_radius).filter(func(c: Vector3i) -> bool:
-		return not _chunks.has(c) and not _is_pending(c))
-	if wanted.is_empty():
-		return
-	wanted.sort_custom(func(a: Vector3i, b: Vector3i) -> bool:
-		return (a - center).length_squared() < (b - center).length_squared())
-	for coord: Vector3i in wanted:
-		if _jobs.size() >= max_jobs:
-			break
-		_request(coord)
+	# Work through a nearest-first list, made once per move, so big render
+	# distances don't rebuild a list of thousands of chunks every frame.
+	if _want_center != center or _want_radius != view_radius:
+		_want_center = center
+		_want_radius = view_radius
+		_want_list = _wanted_coords(center, view_radius)
+		_want_list.sort_custom(func(a: Vector3i, b: Vector3i) -> bool:
+			return (a - center).length_squared() < (b - center).length_squared())
+		_want_index = 0
+	while _want_index < _want_list.size() and _jobs.size() < max_jobs:
+		var coord: Vector3i = _want_list[_want_index]
+		_want_index += 1
+		if not _chunks.has(coord) and not _is_pending(coord):
+			_request(coord)
 
 
 func _is_pending(coord: Vector3i) -> bool:

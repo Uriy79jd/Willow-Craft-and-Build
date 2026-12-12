@@ -147,6 +147,25 @@ func set_slot(slot: int, item: StringName) -> void:
 	hotbar_changed.emit()
 
 
+## Picking something in the inventory, like Minecraft: if it's already on the
+## bar you switch to it; otherwise it goes in your hand if that slot is empty,
+## else the next free slot (and you switch to it). Only when the bar is full
+## does it replace what you're holding. Returns the slot it ended up in.
+func pick_into_hotbar(item: StringName) -> int:
+	var slot := hotbar.find(item)
+	if slot == -1:
+		if hotbar[selected_slot] == &"":
+			slot = selected_slot
+		else:
+			slot = hotbar.find(&"")
+			if slot == -1:
+				slot = selected_slot
+		hotbar[slot] = item
+	selected_slot = slot
+	hotbar_changed.emit()
+	return slot
+
+
 ## Hits needed to fell a tree with what's in hand; 0 means no axe in hand.
 func chops_needed() -> int:
 	var info := held_info()

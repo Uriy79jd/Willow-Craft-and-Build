@@ -16,7 +16,15 @@ var settings := {
 	"sound_volume": 0.8,
 	"look_sensitivity": 1.0,
 	"tap_at_crosshair": true,
+	## How far the world is drawn, in chunks of 16 blocks, like Minecraft.
+	"render_distance": 5,
 }
+
+const RENDER_DISTANCE_MIN := 2
+const RENDER_DISTANCE_MAX := 32
+
+## Sent whenever a setting changes, so an open world can follow along.
+signal settings_changed
 
 
 func _ready() -> void:
@@ -47,6 +55,8 @@ func apply_settings() -> void:
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(v, 0.001)))
 	AudioServer.set_bus_mute(0, v <= 0.001)
 	Game.tap_at_crosshair = settings["tap_at_crosshair"]
+	settings["render_distance"] = clampi(int(settings["render_distance"]), RENDER_DISTANCE_MIN, RENDER_DISTANCE_MAX)
+	settings_changed.emit()
 
 
 # --------------------------------------------------------------- worlds

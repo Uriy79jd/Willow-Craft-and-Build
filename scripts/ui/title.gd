@@ -1,3 +1,4 @@
+class_name TitleScreen
 extends Node3D
 ## The first thing you see, like opening Minecraft: the Willow logo fades in
 ## and out on a cream screen, then the title screen with a slowly turning view
@@ -363,6 +364,7 @@ func _settings_menu() -> Control:
 	var box: VBoxContainer = parts[1]
 	box.add_child(_slider_row("Sound volume", "sound_volume", 0.0, 1.0))
 	box.add_child(_slider_row("Look speed", "look_sensitivity", 0.4, 2.0))
+	box.add_child(render_distance_row())
 	var aim := _button("", Callable())
 	var aim_text := func() -> void:
 		aim.text = "Taps use the crosshair" if Saves.settings["tap_at_crosshair"] else "Taps use where you tap"
@@ -391,6 +393,36 @@ func _slider_row(label_text: String, key: String, lo: float, hi: float) -> Contr
 	slider.value_changed.connect(func(v: float) -> void:
 		Saves.settings[key] = v
 		Saves.save_settings())
+	col.add_child(slider)
+	return col
+
+
+## "Render distance: 5 chunks" with a slider, shared with the pause menu.
+static func render_distance_row() -> Control:
+	var col := VBoxContainer.new()
+	var label := Label.new()
+	col.add_child(label)
+	var slider := HSlider.new()
+	slider.min_value = Saves.RENDER_DISTANCE_MIN
+	slider.max_value = Saves.RENDER_DISTANCE_MAX
+	slider.step = 1
+	slider.value = Saves.settings["render_distance"]
+	slider.focus_mode = Control.FOCUS_ALL
+	slider.custom_minimum_size.y = 40
+	var show := func(v: float) -> void:
+		label.text = "Render distance: %d chunks" % int(v)
+	show.call(slider.value)
+	# Save once the slider is let go, so the world isn't rebuilt on every step.
+	slider.value_changed.connect(show)
+	slider.drag_ended.connect(func(_changed: bool) -> void:
+		Saves.settings["render_distance"] = int(slider.value)
+		Saves.save_settings())
+	slider.value_changed.connect(func(v: float) -> void:
+		if not slider.has_meta("dragging"):
+			Saves.settings["render_distance"] = int(v)
+			Saves.save_settings())
+	slider.drag_started.connect(func() -> void: slider.set_meta("dragging", true))
+	slider.drag_ended.connect(func(_c: bool) -> void: slider.remove_meta("dragging"), CONNECT_DEFERRED)
 	col.add_child(slider)
 	return col
 

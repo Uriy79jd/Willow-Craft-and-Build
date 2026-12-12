@@ -51,6 +51,8 @@ func _ready() -> void:
 	player.camera = camera
 	player.world = world
 	world.focus = player
+	_apply_render_distance()
+	Saves.settings_changed.connect(_apply_render_distance)
 	camera.target = player
 	camera.world = world
 	_outline = _make_outline()
@@ -579,3 +581,16 @@ func _update_foliage(delta: float) -> void:
 			RenderingServer.global_shader_parameter_set(&"foliage_trail_%d" % (i + 1), _foliage_trail[i])
 	RenderingServer.global_shader_parameter_set(&"foliage_clock", _foliage_clock)
 	RenderingServer.global_shader_parameter_set(&"player_pos", at)
+
+
+## Draws the world as far as the Render distance setting says, and thins the
+## haze to match, so the far edge always fades softly into the sky.
+func _apply_render_distance() -> void:
+	var chunks: int = Saves.settings["render_distance"]
+	world.view_radius = chunks
+	var env_node := get_node_or_null("Environment") as WorldEnvironment
+	if env_node != null and env_node.environment != null:
+		env_node.environment.fog_density = 0.0045 * 5.0 / chunks
+	var cam := get_viewport().get_camera_3d()
+	if cam != null:
+		cam.far = maxf(200.0, chunks * 16.0 * 2.5)
