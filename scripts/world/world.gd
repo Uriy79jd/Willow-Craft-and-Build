@@ -18,6 +18,8 @@ var _want_index := 0
 
 var generator: TerrainGenerator
 var build: BuildGrid
+var herd: Herd
+var critters: Critters
 var focus: Node3D
 
 var _chunks: Dictionary = {}       # Vector3i -> TerrainChunk
@@ -50,6 +52,14 @@ func _ready() -> void:
 	build = BuildGrid.new()
 	build.name = "Build"
 	add_child(build)
+	herd = Herd.new()
+	herd.name = "Herd"
+	herd.world = self
+	add_child(herd)
+	critters = Critters.new()
+	critters.name = "Critters"
+	critters.world = self
+	add_child(critters)
 
 
 ## Everything about this world that differs from what the seed makes, for saving.
@@ -57,7 +67,7 @@ func save_state() -> Dictionary:
 	var pieces := {}
 	for cell: Vector3i in build.cells:
 		pieces[cell] = build.cells[cell]
-	return { "edits": _edits, "water": _water, "removed_trees": _removed_trees, "build": pieces, "plants": plant_edits }
+	return { "edits": _edits, "water": _water, "removed_trees": _removed_trees, "build": pieces, "plants": plant_edits, "animals": herd.save_state(), "hives_down": critters.save_state() }
 
 
 ## Puts a saved world back. Call before the first chunks are made.
@@ -66,10 +76,18 @@ func restore_state(data: Dictionary) -> void:
 	_water = data.get("water", {})
 	_removed_trees = data.get("removed_trees", {})
 	plant_edits = data.get("plants", {})
+	herd.restore_state(data.get("animals", []))
+	critters.restore_state(data.get("hives_down", {}))
 	var pieces: Dictionary = data.get("build", {})
 	for cell: Vector3i in pieces:
 		build.cells[cell] = pieces[cell]
 		build._mark_dirty(cell)
+	# Nibbled grass keeps growing back.
+	for chunk: Vector3i in _edits:
+		var cells: Dictionary = _edits[chunk]
+		for cell: Vector3i in cells:
+			if cells[cell] == Block.GRASS_GRAZED or cells[cell] == Block.GRASS_BALD:
+				_grazed[cell] = true
 	# Water that was still moving starts again near its edges.
 	for chunk: Vector3i in _water:
 		for cell: Vector3i in (_water[chunk] as Dictionary):
@@ -125,6 +143,10 @@ func _process(delta: float) -> void:
 		_water_timer = 0.0
 		_tick_water()
 	_redraw_water()
+	_regrow_timer += delta
+	if _regrow_timer >= REGROW_TICK:
+		_regrow_timer = 0.0
+		_regrow_grass()
 	if focus != null:
 		_stream_around(chunk_coord(focus.global_position))
 
@@ -277,6 +299,15 @@ func top_at(x: int, z: int) -> int:
 	return t
 
 
+func chunk_at(coord: Vector3i) -> TerrainChunk:
+	return _chunks.get(coord)
+
+
+## True once a tree has been chopped down.
+func is_tree_gone(key: Variant) -> bool:
+	return _removed_trees.has(key)
+
+
 func cell_of(pos: Vector3) -> Vector3i:
 	return Vector3i(floori(pos.x), floori(pos.y), floori(pos.z))
 
@@ -382,7 +413,7 @@ func break_plant(cell: Vector3i) -> String:
 ## Plants grow only on grass or soil, in an empty space.
 func can_plant(cell: Vector3i) -> bool:
 	var below := block_at(cell + Vector3i.DOWN)
-	return (below == Block.GRASS or below == Block.DIRT) and block_at(cell) == Block.AIR \
+	return (below in GRAZABLE or below == Block.GRASS_BALD or below == Block.DIRT) and block_at(cell) == Block.AIR \
 		and plant_at(cell) == "" and build.item_at(cell) == &"" and water_at(cell) == 0
 
 
@@ -394,6 +425,62 @@ func plant(cell: Vector3i, kind: String) -> bool:
 	if chunk != null:
 		chunk.set_plant(cell, kind)
 	return true
+
+
+# ------------------------------------------------------------- grazing
+
+## Grass blocks an animal can still nibble.
+const GRAZABLE := [Block.GRASS, Block.GRASS_GRAZED]
+const REGROW_TICK := 5.0
+## Chance per look that a nibbled block grows back a step (about a few minutes).
+const REGROW_CHANCE := 0.06
+var _grazed: Dictionary = {}       # Vector3i -> true
+var _regrow_timer := 0.0
+
+
+## True once the ground around a point has been made (so animals don't fall
+## through the world while it loads).
+func ground_ready(pos: Vector3) -> bool:
+	return _chunks.has(chunk_coord(pos)) and _chunks.has(chunk_coord(pos + Vector3.DOWN * 1.5))
+
+
+## An animal eats at a cell: tall grass gets short, short grass goes, and the
+## grass block under it gets bald patches, then mostly bare. Returns true if
+## anything was eaten.
+func graze(cell: Vector3i) -> bool:
+	var p := plant_at(cell)
+	if p == "tall_grass":
+		_clear_plant(cell)
+		plant(cell, "short_grass")
+		return true
+	if p == "short_grass":
+		_clear_plant(cell)
+		return true
+	var ground := cell + Vector3i.DOWN
+	var b := block_at(ground)
+	if b == Block.GRASS or b == Block.GRASS_GRAZED:
+		set_block(ground, Block.GRASS_GRAZED if b == Block.GRASS else Block.GRASS_BALD)
+		_grazed[ground] = true
+		return true
+	return false
+
+
+## Slowly grows nibbled grass back, a step at a time.
+func _regrow_grass() -> void:
+	if _grazed.is_empty():
+		return
+	var cells := _grazed.keys()
+	for i in mini(cells.size(), 24):
+		var cell: Vector3i = cells[randi() % cells.size()]
+		if randf() > REGROW_CHANCE:
+			continue
+		var b := block_at(cell)
+		if block_at(cell + Vector3i.UP) != Block.AIR or not (b == Block.GRASS_GRAZED or b == Block.GRASS_BALD):
+			_grazed.erase(cell)
+			continue
+		set_block(cell, Block.GRASS if b == Block.GRASS_GRAZED else Block.GRASS_GRAZED)
+		if b == Block.GRASS_GRAZED:
+			_grazed.erase(cell)
 
 
 # --------------------------------------------------------- falling sand

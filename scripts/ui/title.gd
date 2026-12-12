@@ -363,6 +363,7 @@ func _settings_menu() -> Control:
 	var parts := _panel("Settings", 560)
 	var box: VBoxContainer = parts[1]
 	box.add_child(_slider_row("Sound volume", "sound_volume", 0.0, 1.0))
+	box.add_child(character_row())
 	box.add_child(sensitivity_row())
 	box.add_child(render_distance_row())
 	var aim := _button("", Callable())
@@ -394,6 +395,33 @@ func _slider_row(label_text: String, key: String, lo: float, hi: float) -> Contr
 		Saves.settings[key] = v
 		Saves.save_settings())
 	col.add_child(slider)
+	return col
+
+
+## "Character: Boy | Girl", shared with the pause menu.
+static func character_row() -> Control:
+	var col := VBoxContainer.new()
+	var label := Label.new()
+	label.text = "Character"
+	col.add_child(label)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	var group := ButtonGroup.new()
+	for kind: String in CharacterModel.KINDS:
+		var b := Button.new()
+		b.text = kind.capitalize()
+		b.toggle_mode = true
+		b.button_group = group
+		b.button_pressed = CharacterModel.chosen() == kind
+		b.focus_mode = Control.FOCUS_ALL
+		b.custom_minimum_size = Vector2(0, 56)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.toggled.connect(func(on: bool) -> void:
+			if on and Saves.settings.get("character") != kind:
+				Saves.settings["character"] = kind
+				Saves.save_settings())
+		row.add_child(b)
+	col.add_child(row)
 	return col
 
 

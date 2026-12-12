@@ -110,7 +110,7 @@ static func family(item_id: StringName) -> String:
 ## gravel, the way Minecraft's does.
 static func group_for_block(block: int) -> StringName:
 	match block:
-		TerrainGenerator.Block.GRASS:
+		TerrainGenerator.Block.GRASS, TerrainGenerator.Block.GRASS_GRAZED, TerrainGenerator.Block.GRASS_BALD:
 			return &"grass"
 		TerrainGenerator.Block.DIRT:
 			return &"gravel"

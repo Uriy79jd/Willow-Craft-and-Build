@@ -95,6 +95,19 @@ static func surface_material(key: String) -> Material:
 		m = lf
 	elif key.begins_with("paint:"):
 		m = _finish("painted_wood", Color.html(key.substr(6)), 0.6, 0.35)
+	elif key.begins_with("meat:"):
+		# Raw meat: a soft, slightly wet sheen.
+		var mt := _finish("", Color.html(key.substr(5)), 0.38, 0.0)
+		mt.metallic_specular = 0.6
+		m = mt
+	elif key.begins_with("hide:"):
+		m = _finish("", Color.html(key.substr(5)), 0.62, 0.0)
+	elif key.begins_with("fleece:"):
+		var fl := _finish("", Color.html(key.substr(7)), 1.0, 0.0)
+		fl.rim_enabled = true
+		fl.rim = 0.3
+		fl.rim_tint = 0.5
+		m = fl
 	elif key.begins_with("enamel:"):
 		var e := _finish("", Color.html(key.substr(7)), 0.22, 0.0)
 		e.specular_mode = BaseMaterial3D.SPECULAR_SCHLICK_GGX
@@ -105,6 +118,8 @@ static func surface_material(key: String) -> Material:
 		m = _glass(info["glass"]) if info.has("glass") else Art.building_material(info["texture"])
 	else:
 		match key:
+			"bone":
+				m = _finish("", Color(0.95, 0.91, 0.82), 0.55, 0.0)
 			"chrome":
 				m = _metal(Color(0.86, 0.88, 0.9), 0.14)
 			"brass":
@@ -233,7 +248,7 @@ static func model_mesh(item_id: StringName) -> ArrayMesh:
 		var glassy := (item["material"] as String).begins_with("glass")
 		frame = FRAME_PAINT if glassy else item["material"]
 		glass = item["material"] if glassy else "glass_clear"
-	elif item.get("kind") in ["axe", "pickaxe", "resource", "block"]:
+	elif item.get("kind") in ["axe", "pickaxe", "sword", "resource", "block"]:
 		model = "items/" + String(item_id)
 	var path := "res://models/%s.glb" % model
 	if model == "" or not ResourceLoader.exists(path):

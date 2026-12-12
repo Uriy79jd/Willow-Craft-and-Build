@@ -553,6 +553,7 @@ func _build_menu() -> void:
 		aim_text.call())
 	aim_text.call()
 	box.add_child(aim)
+	box.add_child(TitleScreen.character_row())
 	box.add_child(TitleScreen.sensitivity_row())
 	box.add_child(TitleScreen.render_distance_row())
 	var quit := _button("Save and quit to title", func() -> void:

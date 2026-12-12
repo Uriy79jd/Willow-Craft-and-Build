@@ -41,6 +41,8 @@ const int COPPER = 7;
 const int IRON = 8;
 const int GOLD = 9;
 const int SNOW = 10;
+const int GRASS_GRAZED = 11; // nibbled by animals: bald patches
+const int GRASS_BALD = 12;   // mostly bare, a few tufts left
 
 void vertex() {
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -68,12 +70,20 @@ void fragment() {
 	float rough = 0.95;
 	float spec = 0.25;
 
-	if (id == GRASS || id == SNOW) {
-		vec3 cover = id == GRASS ? grass : vec3(0.94, 0.96, 1.0) * (0.92 + 0.08 * texture(sand_tex, uv).r);
-		vec3 cover_n = id == GRASS ? texture(grass_n, grass_uv).rgb : vec3(0.5, 0.5, 1.0);
+	bool grassy = id == GRASS || id == GRASS_GRAZED || id == GRASS_BALD;
+	if (grassy || id == SNOW) {
+		vec3 cover = grassy ? grass : vec3(0.94, 0.96, 1.0) * (0.92 + 0.08 * texture(sand_tex, uv).r);
+		vec3 cover_n = grassy ? texture(grass_n, grass_uv).rgb : vec3(0.5, 0.5, 1.0);
+		// Nibbled grass: soft-edged bare patches where the soil shows through.
+		float bare = 0.0;
+		if (id == GRASS_GRAZED || id == GRASS_BALD) {
+			float n = texture(ore_mask, world_pos.xz * 0.45 + wobble).r * 0.7 + texture(ore_mask, world_pos.xz * 1.3).r * 0.3;
+			float cut = id == GRASS_GRAZED ? 0.56 : 0.3;
+			bare = smoothstep(cut - 0.06, cut + 0.06, n);
+		}
 		if (top) {
-			col = cover;
-			nrm = cover_n;
+			col = mix(cover, texture(dirt_tex, uv).rgb * 0.95, bare);
+			nrm = mix(cover_n, texture(dirt_n, uv).rgb, bare);
 		} else {
 			col = texture(dirt_tex, uv).rgb;
 			nrm = texture(dirt_n, uv).rgb;
@@ -82,7 +92,7 @@ void fragment() {
 				float x = face.x;
 				float edge = 0.8 - 0.07 * sin(x * 21.0 + cell.y) - 0.05 * sin(x * 47.0 + 1.3) - 0.04 * wobble;
 				float lip = smoothstep(edge - 0.02, edge + 0.02, inside.y);
-				col = mix(col, cover * 0.92, lip);
+				col = mix(col, cover * 0.92, lip * (1.0 - bare * 0.8));
 				nrm = mix(nrm, cover_n, lip);
 			}
 		}
@@ -116,7 +126,7 @@ void fragment() {
 	// No lines drawn between blocks, like Minecraft: blocks read as blocks from
 	// their edges and the soft corner shade where they meet. Stone and dirt
 	// still vary a touch block to block; grass, snow and sand tops stay even.
-	bool smooth_top = top && (id == GRASS || id == SNOW || id == SAND);
+	bool smooth_top = top && (grassy || id == SNOW || id == SAND);
 	if (!smooth_top) {
 		col *= 0.97 + wobble * 0.06;
 	}

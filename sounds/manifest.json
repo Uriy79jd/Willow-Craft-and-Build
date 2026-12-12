@@ -226,5 +226,13 @@
    "door_close_4.wav"
   ],
   "volume_db": 0
+ },
+ "bee_buzz": {
+  "files": [
+   "bee_buzz_1.wav",
+   "bee_buzz_2.wav",
+   "bee_buzz_3.wav"
+  ],
+  "volume_db": -6
  }
 }

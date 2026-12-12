@@ -168,12 +168,27 @@ func pick_into_hotbar(item: StringName) -> int:
 
 ## Hits needed to fell a tree with what's in hand; 0 means no axe in hand.
 func chops_needed() -> int:
+	# Creative: one hit knocks any tree down, with or without an axe.
+	if is_creative():
+		return 1
 	var info := held_info()
 	if info.get("kind") != "axe":
 		return 0
-	if is_creative():
-		return 1
 	return 2 if info["level"] >= 2 else 4
+
+
+## How hard a hit lands on an animal: 1 by hand, more with a sword or an axe.
+## The same in creative, so animals always take a few hits.
+func attack_damage() -> float:
+	var info := held_info()
+	match info.get("kind"):
+		"sword":
+			return float(info.get("damage", 2))
+		"axe":
+			return 1.5 + 0.5 * float(info.get("level", 1))
+		"pickaxe":
+			return 1.5
+	return 1.0
 
 
 ## Pickaxe level in hand (0 = none). Creative mines anything.
@@ -239,6 +254,8 @@ func craft(recipe: Dictionary) -> bool:
 			tip = " Hold it and press on a tree to chop."
 		"pickaxe":
 			tip = " Hold it and press on the ground to mine."
+		"sword":
+			tip = " Animals go down in fewer hits."
 		"furniture", "piece":
 			tip = " Place it from your hotbar."
 	toast.emit("Made %s%s" % [_amount_text(made, recipe["count"]), tip])

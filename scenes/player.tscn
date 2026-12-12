@@ -6,60 +6,6 @@
 radius = 0.34
 height = 1.3
 
-[sub_resource type="StandardMaterial3D" id="Fur"]
-albedo_color = Color(0.96, 0.72, 0.48, 1)
-roughness = 0.85
-rim_enabled = true
-rim = 0.35
-rim_tint = 0.7
-
-[sub_resource type="StandardMaterial3D" id="Belly"]
-albedo_color = Color(1, 0.93, 0.8, 1)
-roughness = 0.9
-
-[sub_resource type="StandardMaterial3D" id="Eye"]
-albedo_color = Color(0.16, 0.12, 0.1, 1)
-roughness = 0.25
-
-[sub_resource type="StandardMaterial3D" id="Leaf"]
-albedo_color = Color(0.42, 0.7, 0.36, 1)
-roughness = 0.8
-
-[sub_resource type="CapsuleMesh" id="BodyMesh"]
-material = SubResource("Fur")
-radius = 0.36
-height = 1.12
-radial_segments = 20
-rings = 8
-
-[sub_resource type="SphereMesh" id="BellyMesh"]
-material = SubResource("Belly")
-radius = 0.26
-height = 0.44
-radial_segments = 16
-rings = 8
-
-[sub_resource type="SphereMesh" id="EyeMesh"]
-material = SubResource("Eye")
-radius = 0.055
-height = 0.11
-radial_segments = 10
-rings = 5
-
-[sub_resource type="SphereMesh" id="LeafMesh"]
-material = SubResource("Leaf")
-radius = 0.12
-height = 0.24
-radial_segments = 10
-rings = 5
-
-[sub_resource type="CylinderMesh" id="StemMesh"]
-material = SubResource("Leaf")
-top_radius = 0.015
-bottom_radius = 0.025
-height = 0.16
-radial_segments = 6
-
 [sub_resource type="SphereMesh" id="PollenMesh"]
 radius = 0.035
 height = 0.07
@@ -83,30 +29,6 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.65, 0)
 shape = SubResource("Shape")
 
 [node name="Visual" type="Node3D" parent="."]
-
-[node name="Body" type="MeshInstance3D" parent="Visual"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.58, 0)
-mesh = SubResource("BodyMesh")
-
-[node name="Belly" type="MeshInstance3D" parent="Visual"]
-transform = Transform3D(1, 0, 0, 0, 1.2, 0, 0, 0, 0.6, 0, 0.45, -0.2)
-mesh = SubResource("BellyMesh")
-
-[node name="EyeL" type="MeshInstance3D" parent="Visual"]
-transform = Transform3D(1, 0, 0, 0, 1.3, 0, 0, 0, 1, -0.13, 0.86, -0.31)
-mesh = SubResource("EyeMesh")
-
-[node name="EyeR" type="MeshInstance3D" parent="Visual"]
-transform = Transform3D(1, 0, 0, 0, 1.3, 0, 0, 0, 1, 0.13, 0.86, -0.31)
-mesh = SubResource("EyeMesh")
-
-[node name="Stem" type="MeshInstance3D" parent="Visual"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.18, 0)
-mesh = SubResource("StemMesh")
-
-[node name="Sprout" type="MeshInstance3D" parent="Visual"]
-transform = Transform3D(0.94, 0.34, 0, -0.34, 0.94, 0, 0, 0, 0.45, 0.1, 1.28, 0)
-mesh = SubResource("LeafMesh")
 
 [node name="Pollen" type="CPUParticles3D" parent="."]
 amount = 36

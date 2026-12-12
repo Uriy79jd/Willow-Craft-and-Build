@@ -64,14 +64,17 @@ func _ready() -> void:
 	_update_player_visibility.call_deferred()
 
 
+func refresh_player_visibility() -> void:
+	_update_player_visibility.call_deferred()
+
+
 func _update_player_visibility() -> void:
 	if target == null:
 		return
 	# In first person you only see your own shadow.
 	var mode := GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if view == View.FIRST else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	for child in target.visual.get_children():
-		if child is GeometryInstance3D:
-			(child as GeometryInstance3D).cast_shadow = mode
+	for child: GeometryInstance3D in target.visual.find_children("*", "GeometryInstance3D", true, false):
+		child.cast_shadow = mode
 
 
 func _process(delta: float) -> void:
@@ -96,4 +99,5 @@ func _process(delta: float) -> void:
 		pos = want if hit.is_empty() else (hit["position"] as Vector3).lerp(eye, 0.15)
 	global_transform = Transform3D(look_basis, pos)
 	target.face_yaw = yaw
+	target.face_pitch = pitch
 	target.first_person = view == View.FIRST

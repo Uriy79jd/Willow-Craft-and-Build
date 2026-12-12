@@ -23,10 +23,12 @@ const WORLD_BOTTOM := -400
 const WATER_SOURCE := 8
 const WATER_FALLING := 9
 
-enum Block { AIR, GRASS, DIRT, STONE, SAND, BEDROCK, COAL, COPPER, IRON, GOLD, SNOW }
+## GRASS_GRAZED and GRASS_BALD are grass blocks animals have nibbled: patchy,
+## then mostly bare. They grow back over time.
+enum Block { AIR, GRASS, DIRT, STONE, SAND, BEDROCK, COAL, COPPER, IRON, GOLD, SNOW, GRASS_GRAZED, GRASS_BALD }
 ## What breaking a block gives you.
 const BLOCK_ITEMS := {
-	Block.GRASS: &"soil", Block.DIRT: &"soil", Block.SNOW: &"soil", Block.STONE: &"stone",
+	Block.GRASS: &"soil", Block.GRASS_GRAZED: &"soil", Block.GRASS_BALD: &"soil", Block.DIRT: &"soil", Block.SNOW: &"soil", Block.STONE: &"stone",
 	Block.SAND: &"sand", Block.BEDROCK: &"bedrock", Block.COAL: &"coal",
 	Block.COPPER: &"copper_ore", Block.IRON: &"iron_ore", Block.GOLD: &"gold_ore",
 }

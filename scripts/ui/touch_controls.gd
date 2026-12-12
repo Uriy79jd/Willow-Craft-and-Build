@@ -56,17 +56,36 @@ func stick_home() -> Vector2:
 
 
 func _input(event: InputEvent) -> void:
-	if not is_visible_in_tree():
-		return
 	if event is InputEventScreenTouch:
 		var touch := event as InputEventScreenTouch
+		if not is_visible_in_tree():
+			# A finger that lifts while a menu is up still has to let go,
+			# or the stick stays pushed when the menu closes.
+			if not touch.pressed:
+				_forget(touch.index)
+			return
 		if touch.pressed:
 			_on_press(touch.index, touch.position)
 		else:
-			_on_release(touch.index, touch.position)
+			_on_release(touch.index, touch.position, touch.canceled)
 	elif event is InputEventScreenDrag:
+		if not is_visible_in_tree():
+			return
 		var drag := event as InputEventScreenDrag
 		_on_drag(drag.index, drag.position, drag.relative)
+
+
+func _notification(what: int) -> void:
+	# The phone can swallow a finger lifting (a swipe from the edge, a call,
+	# the app going to the background). Let go of everything then.
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_WINDOW_FOCUS_OUT, NOTIFICATION_VISIBILITY_CHANGED]:
+		if _touches.size() > 0 or _stick_index != -1 or _hold_index != -1:
+			release_all()
+
+
+## True while the joystick is held (for tests).
+func stick_vector() -> Vector2:
+	return _stick_vector
 
 
 ## Lets go of every finger (used when a menu opens).
@@ -81,11 +100,33 @@ func release_all() -> void:
 	queue_redraw()
 
 
+## Lets go of one finger without tapping, holding or anything else.
+func _forget(index: int) -> void:
+	_touches.erase(index)
+	if index == _stick_index:
+		_stick_index = -1
+		_stick_vector = Vector2.ZERO
+		move_changed.emit(Vector2.ZERO)
+	if index == _hold_index:
+		_hold_index = -1
+		hold_ended.emit()
+	_pinch_distance = _look_pinch_distance()
+	queue_redraw()
+
+
 func _on_press(index: int, pos: Vector2) -> void:
+	# The same finger number pressing again means we never heard it lift:
+	# drop the old one first so it can't stay stuck.
+	if _touches.has(index) or index == _stick_index:
+		_forget(index)
 	if is_over_ui.call(pos):
 		return
 	var role := "look"
 	var view := get_viewport_rect().size
+	var on_stick := pos.x < view.x * STICK_AREA or pos.distance_to(stick_home()) < STICK_RADIUS * 1.6
+	if on_stick and _stick_index != -1:
+		# Nobody puts two thumbs on the joystick; the old one was lost.
+		_forget(_stick_index)
 	if _stick_index == -1 and (pos.x < view.x * STICK_AREA or pos.distance_to(stick_home()) < STICK_RADIUS * 1.6):
 		role = "stick"
 		_stick_index = index
@@ -131,8 +172,10 @@ func _on_drag(index: int, pos: Vector2, relative: Vector2) -> void:
 	queue_redraw()
 
 
-func _on_release(index: int, pos: Vector2) -> void:
+func _on_release(index: int, pos: Vector2, canceled := false) -> void:
 	if not _touches.has(index):
+		if index == _stick_index:
+			_forget(index)
 		return
 	var t: Dictionary = _touches[index]
 	_touches.erase(index)
@@ -143,7 +186,7 @@ func _on_release(index: int, pos: Vector2) -> void:
 	elif index == _hold_index:
 		_hold_index = -1
 		hold_ended.emit()
-	elif not t["moved"] and _now() - t["time"] < HOLD_DELAY and _look_touches().is_empty():
+	elif not canceled and not t["moved"] and _now() - t["time"] < HOLD_DELAY and _look_touches().is_empty():
 		tapped.emit(pos)
 	_pinch_distance = _look_pinch_distance()
 	queue_redraw()

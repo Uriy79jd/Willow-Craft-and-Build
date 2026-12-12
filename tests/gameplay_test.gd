@@ -25,6 +25,101 @@ func _run() -> void:
 	var player: Player = main.player
 	var game: Node = get_tree().root.get_node("Game")
 	_check(player.is_on_floor(), "player stands on the ground (at %s)" % player.global_position)
+	# The character: a boy or girl with six moving parts that walk, blink and swap.
+	var model: CharacterModel = player.model
+	_check(model != null and model.parts.size() == 6, "the player is a Blender-made character with head, body, arms and legs")
+	if model != null and model.parts.size() == 6:
+		var leg: Node3D = model.parts["leg_r"]
+		for i in 20:
+			model.update(1.0 / 60.0, Vector3(0, 0, -4.6), 0.0, 0.0, false, false)
+		var swung := absf(leg.rotation.x) > 0.05 or absf((model.parts["arm_r"] as Node3D).rotation.x) > 0.05
+		_check(swung, "walking swings the arms and legs, like Minecraft")
+		var blinked := false
+		for i in 480:
+			model.update(1.0 / 60.0, Vector3.ZERO, 0.0, 0.0, false, false)
+			blinked = blinked or model.blinking()
+		_check(blinked, "the character blinks")
+		var was: String = Saves.settings["character"]
+		Saves.settings["character"] = "girl" if was != "girl" else "boy"
+		Saves.apply_settings()
+		_check(model.kind == Saves.settings["character"], "choosing the other character swaps the model")
+		Saves.settings["character"] = was
+		Saves.apply_settings()
+
+	# Animals: a few hits by hand in both modes, fewer with a sword.
+	var hits_for := func(held: StringName, mode: int) -> int:
+		Game.set_mode(mode)
+		Game.add_item(held, 1) if held != &"" else null
+		Game.set_slot(0, held)
+		Game.select_slot(0)
+		var cow: Animal = world.herd.spawn("cow", player.global_position + Vector3(3, 1, 0))
+		await get_tree().process_frame
+		var n := 0
+		while is_instance_valid(cow) and cow.state != "dead" and n < 20:
+			cow._hurt_left = 0.0
+			main._attack(cow)
+			n += 1
+		return n
+	var by_hand: int = await hits_for.call(&"", Game.Mode.SURVIVAL)
+	_check(by_hand >= 3, "a cow takes a few hits by hand in survival (%d)" % by_hand)
+	var creative_hand: int = await hits_for.call(&"", Game.Mode.CREATIVE)
+	_check(creative_hand == by_hand, "and the same few hits in creative (%d)" % creative_hand)
+	var with_sword: int = await hits_for.call(&"iron_sword", Game.Mode.SURVIVAL)
+	_check(with_sword < by_hand, "an iron sword takes fewer hits (%d)" % with_sword)
+	Game.set_slot(0, &"")
+	for i in 70:
+		await get_tree().process_frame
+	var dropped := false
+	for c in world.get_children():
+		if c.get("item") in [&"raw_beef", &"leather"]:
+			dropped = true
+	_check(dropped, "a cow drops beef or leather")
+	var pig: Animal = world.herd.spawn("pig", player.global_position + Vector3(-3, 1, 2))
+	for i in 90:
+		await get_tree().physics_frame
+	_check(is_instance_valid(pig) and pig.global_position.y > player.global_position.y - 4.0, "a pig stands on the ground and doesn't fall through")
+	_check(pig._parts.size() == 6, "the pig has its Blender body, head and four legs")
+	pig.queue_free()
+
+	# Grazing: tall grass gets short, then goes; grass blocks go patchy, then bald.
+	var gcell: Vector3i = world.cell_of(player.global_position) + Vector3i(5, 0, 5)
+	gcell.y = world.top_at(gcell.x, gcell.z) + 1
+	world.set_block(gcell + Vector3i.DOWN, TerrainGenerator.Block.GRASS)
+	world.break_plant(gcell)
+	world.plant(gcell, "tall_grass")
+	world.graze(gcell)
+	_check(world.plant_at(gcell) == "short_grass", "an animal eating tall grass leaves short grass")
+	world.graze(gcell)
+	_check(world.plant_at(gcell) == "", "eating short grass clears it")
+	world.graze(gcell)
+	_check(world.block_at(gcell + Vector3i.DOWN) == TerrainGenerator.Block.GRASS_GRAZED, "the grass block gets bald patches")
+	world.graze(gcell)
+	_check(world.block_at(gcell + Vector3i.DOWN) == TerrainGenerator.Block.GRASS_BALD, "then goes mostly bare")
+	_check(world.ground_material(Vector3(gcell + Vector3i.DOWN) + Vector3(0.5, 0.5, 0.5)) == &"soil", "nibbled grass still digs up as soil")
+
+	# Bees: knocking a hive down makes its bees chase you.
+	var hx := Transform3D(Basis(), player.global_position + Vector3(4, -1, 4))
+	world.critters._add_hive("test_hive", hx)
+	var hive: Beehive = world.critters._hives["test_hive"]
+	_check(hive.bees.size() == 3, "a hive has bees round it")
+	hive.hurt(1.0, player.global_position)
+	_check(hive.fallen and hive.bees_angry(), "knocking a hive down makes the bees angry")
+	var stung := [false]
+	for b in hive.bees:
+		(b as Bee).stung.connect(func() -> void: stung[0] = true)
+	for i in 240:
+		await get_tree().physics_frame
+		if stung[0]:
+			break
+	_check(stung[0], "an angry bee chases you and stings (knocks you back)")
+	for b in hive.bees:
+		if is_instance_valid(b):
+			b.queue_free()
+	hive.remove()
+	world.critters._hives.erase("test_hive")
+	player.velocity = Vector3.ZERO
+	for i in 20:
+		await get_tree().physics_frame
 
 	# Clear grass and flowers around the feet so the checks below aim at soil.
 	var feet: Vector3i = world.cell_of(player.global_position)
@@ -201,6 +296,16 @@ func _run() -> void:
 	game.set_mode(game.Mode.CREATIVE)
 	game.set_slot(1, &"brick_block")
 	game.select_slot(1)
+	# Give the test a flat patch of ground with open air, so the random world
+	# (a cliff edge, a tree, a wandering cow) can't get in the way.
+	var pad: Vector3i = world.cell_of(player.global_position)
+	for x in range(-4, 5):
+		for z in range(-4, 5):
+			world.set_block(pad + Vector3i(x, -1, z), TerrainGenerator.Block.STONE)
+			for y in range(0, 4):
+				world.set_block(pad + Vector3i(x, y, z), TerrainGenerator.Block.AIR)
+	for a in world.herd.get_children():
+		a.queue_free()
 	cam.pitch = -0.6
 	for i in 5:
 		await get_tree().process_frame
@@ -214,19 +319,25 @@ func _run() -> void:
 		await get_tree().process_frame
 		if world.build.cells.size() > 0:
 			break
-		print("  (placing at pitch %.2f: aimed at %s, cell %s, held %s)" % [pitch, main._kind(hit), main._place_cell(hit, main._kind(hit)) if not hit.is_empty() else "-", game.held()])
+		var pc: Vector3i = main._place_cell(hit, main._kind(hit)) if not hit.is_empty() else Vector3i.ZERO
+		print("  (placing at pitch %.2f: aimed at %s, cell %s, held %s, solid %s, piece %s, touches player %s, block %s)" % [pitch, main._kind(hit), pc, game.held(), world.is_solid_cell(pc), world.build.has_piece(pc), main._touches_player(pc, 1), world.block_at(pc) if world.has_method("block_at") else "?"])
 	var placed := world.build.cells.size() > 0
 	_check(placed, "placing a brick block works")
 
-	# Creative breaking is instant, like Minecraft: one hit takes the block.
+	# Creative breaking is quick but still shows the block cracking.
 	if placed:
 		var before_count: int = world.build.cells.size()
 		var aim: Dictionary = main._ray_from_center()
 		if main._kind(aim) == "build":
 			main._hold = { "source": "pad", "key": "", "progress": 0.0 }
-			main._update_hold(0.016)
+			main._update_hold(0.05)
+			var cracked: bool = main._crack.visible
+			for i in 12:
+				main._update_hold(0.016)
 			main._end_hold()
-			_check(world.build.cells.size() == before_count - 1, "in creative a block breaks at once")
+			_check(cracked, "in creative a block still shows its crack while breaking")
+			_check(world.build.cells.size() == before_count - 1, "in creative a block breaks in a moment")
+	_check(game.chops_needed() == 1, "in creative one hit knocks a tree down, even without an axe")
 	_check(main.USE_REPEAT <= 0.21, "holding Use places a block every 0.2 s, like Minecraft")
 	# Placing the Minecraft way: a corner hit never goes diagonal; slabs go in
 	# the top half against a ceiling or the upper half of a side; a slab on a

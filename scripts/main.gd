@@ -8,7 +8,9 @@ extends Node3D
 
 const REACH_SURVIVAL := 5.5
 const REACH_CREATIVE := 9.0
-const RAY_MASK := 1 | 4 | 8 # ground + trees/rocks + built pieces
+const RAY_MASK := 1 | 4 | 8 | 16 # ground + trees/rocks + built pieces + animals
+## Seconds between hits while you keep holding on an animal.
+const ATTACK_EVERY := 0.45
 ## Holding Use keeps placing at Minecraft's pace: one block every 4 ticks
 ## (0.2 s), right from the start.
 const USE_REPEAT := 0.2
@@ -16,7 +18,10 @@ const USE_FIRST_REPEAT := 0.2
 ## A short pause between blocks when you keep holding Break, like Minecraft
 ## (5 ticks in survival; in creative blocks break at once, 6 ticks apart).
 const BREAK_PAUSE := 0.25
-const CREATIVE_BREAK_PAUSE := 0.3
+## Creative: a block still cracks and crumbles as you break it, just quickly
+## (about a quarter of a second each, holding the button).
+const CREATIVE_BREAK_TIME := 0.15
+const CREATIVE_BREAK_PAUSE := 0.1
 const DOUBLE_TAP := 0.3
 const TREE_HIT_TIME := 0.75
 
@@ -232,12 +237,15 @@ func _ray_from_center() -> Dictionary:
 	return _ray_from_screen(get_viewport().get_visible_rect().size * 0.5)
 
 
-## What a hit is: "tree", "build", "ground" or "" (rocks and the like).
+## What a hit is: "animal", "tree", "build", "ground" or "" (rocks and the like).
 func _kind(hit: Dictionary) -> String:
 	if hit.is_empty():
 		return ""
 	if hit.has("plant"):
 		return "plant"
+	var target: Object = hit.get("collider")
+	if target != null and target.has_method("hurt"):
+		return "animal" # animals, bees and beehives
 	if not world.tree_from_hit(hit).is_empty():
 		return "tree"
 	if world.build.is_build_body(hit["collider"]):
@@ -255,6 +263,10 @@ func _use(hit: Dictionary) -> void:
 	if kind == "":
 		return
 	if kind == "plant" and Game.held_info().get("kind", "") == "plant":
+		return
+	# Tapping an animal hits it, like Minecraft on a phone.
+	if kind == "animal":
+		_attack(hit["collider"])
 		return
 	if kind == "tree":
 		var tree := world.tree_from_hit(hit)
@@ -336,7 +348,15 @@ func _cell_free(cell: Vector3i, height: int) -> bool:
 		var c := cell + Vector3i(0, i, 0)
 		if world.is_solid_cell(c) or world.build.has_piece(c):
 			return false
-	return not _touches_player(cell, height)
+	if _touches_player(cell, height):
+		return false
+	# No blocks inside an animal either.
+	for a in world.herd.animals():
+		var box := AABB(Vector3(cell), Vector3(1, height, 1))
+		var size: Vector3 = Animal.SPECIES[a.species]["size"]
+		if box.intersects(AABB(a.global_position - Vector3(size.x, 0, size.z) * 0.5, size)):
+			return false
+	return true
 
 
 func _place_piece(hit: Dictionary, kind: String, item: StringName) -> void:
@@ -436,6 +456,15 @@ func _touches_player(cell: Vector3i, height: int) -> bool:
 
 # ------------------------------------------------------------------- break
 
+## One swing at an animal: a few hits by hand, fewer with a sword, in
+## survival and creative alike.
+func _attack(target: Object) -> void:
+	player.punch()
+	if target == null or not is_instance_valid(target):
+		return
+	target.hurt(Game.attack_damage(), player.global_position)
+
+
 func _end_hold() -> void:
 	_hold = {}
 	_crack.visible = false
@@ -452,6 +481,16 @@ func _update_hold(delta: float) -> void:
 		return
 	var hit := _ray_from_screen(_aim_point(_hold["screen"])) if _hold["source"] == "touch" else _ray_from_center()
 	var kind := _kind(hit)
+	if kind == "animal":
+		# Holding on an animal keeps hitting it, a swing at a time.
+		_show_progress(-1.0)
+		_crack.visible = false
+		_hold["key"] = "animal"
+		_hold["attack"] = _hold.get("attack", 0.0) - delta
+		if _hold["attack"] <= 0.0:
+			_hold["attack"] = ATTACK_EVERY
+			_attack(hit["collider"])
+		return
 	var key := ""
 	var needed := -1.0
 	var ground_material := &""
@@ -477,14 +516,9 @@ func _update_hold(delta: float) -> void:
 		_hold["key"] = key
 		_hold["progress"] = 0.0
 		_hold["warned"] = false
-	if Game.is_creative() and needed >= 0.0 and key != "" and kind != "tree":
-		# Creative: anything breaks the moment you hit it, like Minecraft.
-		_hold["progress"] = 0.0
-		_hold["pause"] = CREATIVE_BREAK_PAUSE
-		_crack.visible = false
-		_show_progress(-1.0)
-		_break(hit, kind, ground_material)
-		return
+	if Game.is_creative() and needed >= 0.0 and key != "":
+		# Creative: everything breaks fast, trees too, but you still see it crack.
+		needed = minf(needed, CREATIVE_BREAK_TIME)
 	if needed < 0.0:
 		_show_progress(-1.0)
 		if kind == "ground" and not _hold.get("warned", false):
@@ -503,7 +537,7 @@ func _update_hold(delta: float) -> void:
 	_show_crack(hit, kind, _hold["progress"])
 	if _hold["progress"] >= 1.0:
 		_hold["progress"] = 0.0
-		_hold["pause"] = BREAK_PAUSE
+		_hold["pause"] = CREATIVE_BREAK_PAUSE if Game.is_creative() else BREAK_PAUSE
 		_crack.visible = false
 		_break(hit, kind, ground_material)
 
@@ -555,6 +589,7 @@ func _break(hit: Dictionary, kind: String, material: StringName) -> void:
 			var item := world.build.remove(cell)
 			if item != &"":
 				Sound.block(Sound.group_for_item(item), &"break", Vector3(cell) + Vector3(0.5, 0.5, 0.5))
+				Debris.burst(world, Vector3(cell) + Vector3(0.5, 0.5, 0.5), item)
 			# An open door gives back a door.
 			if item != &"":
 				item = StringName(Blocks.furniture().get(String(item), {}).get("drops", item))
@@ -567,12 +602,15 @@ func _break(hit: Dictionary, kind: String, material: StringName) -> void:
 			var cell := _hit_cell(hit, kind)
 			var vein := world.ore_vein(cell)
 			var group := Sound.group_for_block(world.block_at(cell))
+			var block_item: StringName = TerrainGenerator.BLOCK_ITEMS.get(world.block_at(cell), &"")
 			var broke := 0
 			for c in vein:
 				var center := Vector3(c) + Vector3(0.5, 0.5, 0.5)
 				if world.set_block(c, TerrainGenerator.Block.AIR) < 0:
 					continue
 				broke += 1
+				if broke <= 6:
+					Debris.burst(world, center, block_item if block_item != &"" else material, 16 if broke == 1 else 8)
 				if not Game.is_creative() and material != &"":
 					world.spawn_pickup(material, center, Vector3(randf_range(-0.8, 0.8), 2.2, randf_range(-0.8, 0.8)))
 			if broke == 0:
@@ -632,7 +670,9 @@ func _drop_held() -> void:
 # --------------------------------------------------------------- outline
 
 ## Minecraft-style outline around what the crosshair points at, so you can
-## see what you'll break or build against.
+## see what you'll break or build against. Ours is bolder: thick dark edges
+## and the face you're pointing at glows softly (it shows on dark stone), so
+## you can always tell where a block will go.
 func _update_outline() -> void:
 	_outline.visible = false
 	if not Controls.has_controller() and not Game.tap_at_crosshair:
@@ -641,20 +681,69 @@ func _update_outline() -> void:
 	var kind := _kind(hit)
 	if kind == "build":
 		# Hug the piece's own shape (a slab gets a half-height box), like Minecraft.
-		var bounds := _piece_bounds(_hit_cell(hit, kind))
-		_outline.global_position = bounds.get_center() - Vector3(0, bounds.size.y * 0.5, 0)
-		_outline.scale = bounds.size
-		_outline.visible = true
+		_show_outline(_piece_bounds(_hit_cell(hit, kind)), Vector3(_face(hit)))
 	elif kind == "ground":
-		_outline.global_position = Vector3(_hit_cell(hit, kind)) + Vector3(0.5, 0.0, 0.5)
-		_outline.scale = Vector3.ONE
-		_outline.visible = true
+		_show_outline(AABB(Vector3(_hit_cell(hit, kind)), Vector3.ONE), Vector3(_face(hit)))
 	elif kind == "plant":
 		# A smaller box around the plant, like Minecraft's.
 		var h := minf(Plants.height(hit["plant_kind"]), 1.0)
-		_outline.global_position = Vector3(hit["plant"]) + Vector3(0.5, 0.0, 0.5)
-		_outline.scale = Vector3(0.76, h, 0.76)
-		_outline.visible = true
+		_show_outline(AABB(Vector3(hit["plant"]) + Vector3(0.12, 0.0, 0.12), Vector3(0.76, h, 0.76)), Vector3.ZERO)
+
+
+var _outline_size := Vector3.ZERO
+var _outline_face: MeshInstance3D
+
+
+func _show_outline(box: AABB, normal: Vector3) -> void:
+	box = box.grow(0.006)
+	if not box.size.is_equal_approx(_outline_size):
+		_outline_size = box.size
+		_outline.mesh = _outline_mesh(box.size)
+	_outline.global_position = box.position
+	_outline.visible = true
+	_outline_face.visible = normal != Vector3.ZERO
+	if _outline_face.visible:
+		var axis := 0 if normal.x != 0.0 else (1 if normal.y != 0.0 else 2)
+		var centre := box.size * 0.5
+		centre[axis] = box.size[axis] if normal[axis] > 0.0 else 0.0
+		var u := Vector3.RIGHT if axis != 0 else Vector3.BACK
+		var v := Vector3.UP if axis != 1 else Vector3.BACK
+		var quad := _outline_face.mesh as QuadMesh
+		quad.size = Vector2(box.size.dot(u), box.size.dot(v)) - Vector2(0.03, 0.03)
+		_outline_face.transform = Transform3D(Basis(u, v, normal.normalized()), centre + normal * 0.003)
+		var glow := _outline_face.material_override as StandardMaterial3D
+		glow.albedo_color.a = 0.16 + 0.07 * sin(Time.get_ticks_msec() * 0.004)
+
+
+## Thick dark edges for a box of this size, one bar along each of the 12.
+static func _outline_mesh(size: Vector3) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var corners := [Vector3.ZERO, Vector3(size.x, 0, 0), Vector3(size.x, 0, size.z), Vector3(0, 0, size.z)]
+	var edges: Array = []
+	for i in 4:
+		var a: Vector3 = corners[i]
+		var b: Vector3 = corners[(i + 1) % 4]
+		edges.append([a, b])
+		edges.append([a + Vector3(0, size.y, 0), b + Vector3(0, size.y, 0)])
+		edges.append([a, a + Vector3(0, size.y, 0)])
+	for e in edges:
+		_bar(st, e[0], e[1], 0.03, Color(0.12, 0.08, 0.05, 0.9))
+	st.generate_normals()
+	return st.commit()
+
+
+## A square bar from a to b (grown past both ends so corners close up).
+static func _bar(st: SurfaceTool, a: Vector3, b: Vector3, thick: float, colour: Color) -> void:
+	var p := a.min(b) - Vector3.ONE * thick * 0.5
+	var q := a.max(b) + Vector3.ONE * thick * 0.5
+	var c := [Vector3(p.x, p.y, p.z), Vector3(q.x, p.y, p.z), Vector3(q.x, q.y, p.z), Vector3(p.x, q.y, p.z),
+		Vector3(p.x, p.y, q.z), Vector3(q.x, p.y, q.z), Vector3(q.x, q.y, q.z), Vector3(p.x, q.y, q.z)]
+	var faces := [[0, 1, 2, 3], [5, 4, 7, 6], [4, 0, 3, 7], [1, 5, 6, 2], [3, 2, 6, 7], [4, 5, 1, 0]]
+	st.set_color(colour)
+	for f in faces:
+		st.add_vertex(c[f[0]]); st.add_vertex(c[f[2]]); st.add_vertex(c[f[1]])
+		st.add_vertex(c[f[0]]); st.add_vertex(c[f[3]]); st.add_vertex(c[f[2]])
 
 
 ## The box around a placed piece (all of its parts, turned the way it faces).
@@ -703,27 +792,25 @@ func _make_crack() -> MeshInstance3D:
 
 
 func _make_outline() -> MeshInstance3D:
-	var mesh := ImmediateMesh.new()
-	mesh.surface_begin(Mesh.PRIMITIVE_LINES)
-	var c := [Vector3(-1, -1, -1), Vector3(1, -1, -1), Vector3(1, -1, 1), Vector3(-1, -1, 1)]
-	for i in 4:
-		# From the floor of the box (y = 0) up, so it scales to a piece's height.
-		var a: Vector3 = Vector3(c[i].x * 0.505, -0.005, c[i].z * 0.505)
-		var b: Vector3 = Vector3(c[(i + 1) % 4].x * 0.505, -0.005, c[(i + 1) % 4].z * 0.505)
-		var up := Vector3(0, 1.01, 0)
-		mesh.surface_add_vertex(a); mesh.surface_add_vertex(b)
-		mesh.surface_add_vertex(a + up); mesh.surface_add_vertex(b + up)
-		mesh.surface_add_vertex(a); mesh.surface_add_vertex(a + up)
-	mesh.surface_end()
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.albedo_color = Color(0.2, 0.14, 0.1, 0.75)
+	m.vertex_color_use_as_albedo = true
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	var mi := MeshInstance3D.new()
-	mi.mesh = mesh
 	mi.material_override = m
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.visible = false
+	# The face you're pointing at: a soft, gently pulsing glow.
+	_outline_face = MeshInstance3D.new()
+	_outline_face.mesh = QuadMesh.new()
+	var fm := StandardMaterial3D.new()
+	fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	fm.albedo_color = Color(1.0, 0.98, 0.9, 0.22)
+	fm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	fm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_outline_face.material_override = fm
+	_outline_face.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.add_child(_outline_face)
 	return mi
 
 

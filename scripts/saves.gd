@@ -18,6 +18,8 @@ var settings := {
 	"tap_at_crosshair": true,
 	## How far the world is drawn, in chunks of 16 blocks, like Minecraft.
 	"render_distance": 5,
+	## Who you play as: "boy" or "girl".
+	"character": "boy",
 }
 
 const RENDER_DISTANCE_MIN := 2

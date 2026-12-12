@@ -258,6 +258,42 @@
     "P": "planks_block",
     "G": "glass_clear_block"
    }
+  },
+  {
+   "makes": "wood_sword",
+   "pattern": [
+    "M",
+    "M",
+    "S"
+   ],
+   "key": {
+    "M": "wood",
+    "S": "sticks"
+   }
+  },
+  {
+   "makes": "stone_sword",
+   "pattern": [
+    "M",
+    "M",
+    "S"
+   ],
+   "key": {
+    "M": "stone",
+    "S": "sticks"
+   }
+  },
+  {
+   "makes": "iron_sword",
+   "pattern": [
+    "M",
+    "M",
+    "S"
+   ],
+   "key": {
+    "M": "iron_ore",
+    "S": "sticks"
+   }
   }
  ]
 }

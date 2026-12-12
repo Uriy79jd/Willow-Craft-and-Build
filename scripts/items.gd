@@ -2,7 +2,7 @@ class_name Items
 extends RefCounted
 ## Every item the player can hold, in inventory order. Building items come from
 ## data/building.json: one item per material and shape (e.g. &"brick_stairs")
-## plus furniture. kinds: piece, furniture, block (ground blocks), axe, pickaxe, resource.
+## plus furniture. kinds: piece, furniture, block (ground blocks), axe, pickaxe, sword, resource.
 
 const TABS := [
 	["build", "Building"],
@@ -82,3 +82,13 @@ static func _register() -> void:
 	_add(&"wood_pickaxe", { "name": "Wooden pickaxe", "kind": "pickaxe", "level": 1, "tab": "tools" })
 	_add(&"stone_pickaxe", { "name": "Stone pickaxe", "kind": "pickaxe", "level": 2, "tab": "tools" })
 	_add(&"iron_pickaxe", { "name": "Iron pickaxe", "kind": "pickaxe", "level": 3, "tab": "tools" })
+	# Swords: how hard a hit lands on an animal (a bare hand is 1).
+	_add(&"wood_sword", { "name": "Wooden sword", "kind": "sword", "level": 1, "damage": 2, "tab": "tools" })
+	_add(&"stone_sword", { "name": "Stone sword", "kind": "sword", "level": 2, "damage": 3, "tab": "tools" })
+	_add(&"iron_sword", { "name": "Iron sword", "kind": "sword", "level": 3, "damage": 4, "tab": "tools" })
+	# From animals.
+	_add(&"raw_beef", { "name": "Raw beef", "kind": "resource", "tab": "nature" })
+	_add(&"raw_porkchop", { "name": "Raw porkchop", "kind": "resource", "tab": "nature" })
+	_add(&"raw_mutton", { "name": "Raw mutton", "kind": "resource", "tab": "nature" })
+	_add(&"leather", { "name": "Leather", "kind": "resource", "tab": "nature" })
+	_add(&"wool", { "name": "Wool", "kind": "resource", "tab": "nature" })

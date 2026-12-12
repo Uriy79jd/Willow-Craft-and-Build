@@ -44,7 +44,7 @@ func _refresh() -> void:
 		return
 	var box := mesh.get_aabb()
 	var longest := maxf(box.size.x, maxf(box.size.y, box.size.z))
-	var tool := kind in ["axe", "pickaxe"]
+	var tool := kind in ["axe", "pickaxe", "sword"]
 	# Tools are held by the handle, head up and leaning away; everything else
 	# is a small copy held in front of you.
 	var size := 0.34 if tool else 0.16

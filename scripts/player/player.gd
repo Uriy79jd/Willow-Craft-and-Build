@@ -11,7 +11,10 @@ extends CharacterBody3D
 
 ## Set by the camera: which way we look, and whether we're in first person.
 var face_yaw := 0.0
+var face_pitch := 0.0
 var first_person := true
+## The boy or girl you play as (Settings > Character).
+var model: CharacterModel
 
 ## Stick input: x = right, y = down/back (same as Input.get_vector).
 var move_input := Vector2.ZERO
@@ -34,10 +37,24 @@ var _stop_distance := 0.4
 var _on_arrive := Callable()
 var _stuck_time := 0.0
 var _want_jump := false
-var _bob := 0.0
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity", 9.8)
 
 @onready var visual: Node3D = $Visual
+
+
+func _ready() -> void:
+	model = CharacterModel.new()
+	model.name = "Character"
+	visual.add_child(model)
+	model.set_kind(CharacterModel.chosen())
+	Saves.settings_changed.connect(_on_settings_changed)
+
+
+func _on_settings_changed() -> void:
+	if model != null and model.kind != CharacterModel.chosen():
+		model.set_kind(CharacterModel.chosen())
+		if camera is CameraRig:
+			(camera as CameraRig).refresh_player_visibility()
 
 
 ## Walks to a point; calls `on_arrive` when within `stop_distance` metres.
@@ -73,12 +90,23 @@ func distance_to_flat(point: Vector3) -> float:
 
 
 ## A quick squash-and-stretch, used for swings and shakes.
+var _knock_left := 0.0
+
+
+## Pushes you away (a bee sting). There's no health yet, so this is the sting.
+func knock(push: Vector3) -> void:
+	velocity += push
+	_knock_left = 0.35
+	if flying:
+		return
+	velocity.y = maxf(velocity.y, 3.6)
+
+
 func punch() -> void:
 	if camera is CameraRig and (camera as CameraRig).held != null:
 		(camera as CameraRig).held.swing()
-	var tween := create_tween()
-	tween.tween_property(visual, "scale", Vector3(1.15, 0.85, 1.15), 0.08)
-	tween.tween_property(visual, "scale", Vector3.ONE, 0.18).set_trans(Tween.TRANS_BACK)
+	if model != null:
+		model.swing()
 
 
 func _physics_process(delta: float) -> void:
@@ -123,8 +151,11 @@ func _physics_process(delta: float) -> void:
 	elif sprinting:
 		speed = sprint_speed
 	var target_velocity := dir * speed * (0.6 if swimming else 1.0)
-	velocity.x = move_toward(velocity.x, target_velocity.x, acceleration * delta)
-	velocity.z = move_toward(velocity.z, target_velocity.z, acceleration * delta)
+	# Just after a knock (a bee sting) you slide back before you can steer again.
+	_knock_left -= delta
+	var grip := acceleration * (0.15 if _knock_left > 0.0 else 1.0)
+	velocity.x = move_toward(velocity.x, target_velocity.x, grip * delta)
+	velocity.z = move_toward(velocity.z, target_velocity.z, grip * delta)
 	if flying:
 		var rise := 0.0
 		if jumping:
@@ -215,22 +246,14 @@ func _check_stuck(delta: float) -> void:
 
 func _animate(delta: float) -> void:
 	var flat := Vector2(velocity.x, velocity.z)
-	if first_person:
-		visual.rotation.y = face_yaw
-	if flat.length() > 0.2:
-		if not first_person:
-			var yaw := atan2(-velocity.x, -velocity.z)
-			visual.rotation.y = lerp_angle(visual.rotation.y, yaw, 1.0 - exp(-delta * 12.0))
-		_bob += delta * flat.length() * 2.6
-		# A footstep every 1.7 blocks walked, Minecraft's pace.
-		if is_on_floor() and not flying:
-			_step_distance += flat.length() * delta
-			if _step_distance >= STEP_EVERY:
-				_step_distance -= STEP_EVERY
-				_footstep()
-	else:
-		_bob = lerpf(_bob, roundf(_bob / PI) * PI, 1.0 - exp(-delta * 8.0))
-	visual.position.y = absf(sin(_bob)) * 0.08
+	if model != null:
+		model.update(delta, velocity, face_yaw, face_pitch, crouching and not flying, first_person)
+	# A footstep every 1.7 blocks walked, Minecraft's pace.
+	if flat.length() > 0.2 and is_on_floor() and not flying:
+		_step_distance += flat.length() * delta
+		if _step_distance >= STEP_EVERY:
+			_step_distance -= STEP_EVERY
+			_footstep()
 
 
 var _was_swimming := false

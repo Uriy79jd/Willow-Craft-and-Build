@@ -346,9 +346,127 @@ def soil(m):
         leaf(m, "leaf:#6fae45", base, tip, 0.035, curl=0.01)
 
 
+def blade(m, mat, base_y, length, width, thick, jag=0.0, seed=1):
+    """A sword blade standing up the Y axis from base_y: a diamond cross
+    section that narrows to a point, with a soft bevel."""
+    rnd = random.Random(seed)
+    bm = bmesh.new()
+    rows = []
+    steps = 12
+    for i in range(steps + 1):
+        t = i / steps
+        y = base_y + length * t
+        # Straight for most of the way, then curving in to the tip.
+        w = width * (1.0 if t < 0.7 else max(0.0, 1.0 - ((t - 0.7) / 0.3) ** 1.4))
+        w += jag * rnd.uniform(-1, 1) if 0 < i < steps else 0.0
+        th = thick * (0.35 + 0.65 * w / width) if width > 0 else thick
+        w = max(w, 0.004)
+        rows.append([bm.verts.new(P(*q)) for q in ((-w, y, 0), (0, y, -th), (w, y, 0), (0, y, th))])
+    for i in range(steps):
+        for k in range(4):
+            k2 = (k + 1) % 4
+            bm.faces.new((rows[i][k], rows[i][k2], rows[i + 1][k2], rows[i + 1][k]))
+    bm.faces.new(rows[0][::-1])
+    bm.faces.new(rows[-1])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    ob = m._object(mat, bm)
+    bev = ob.modifiers.new("bevel", "BEVEL")
+    bev.width = 0.004
+    bev.segments = 2
+    bev.limit_method = "ANGLE"
+    for poly in ob.data.polygons:
+        poly.use_smooth = True
+    bev.harden_normals = True
+    return ob
+
+
+def sword(m, blade_mat, guard_mat, rough=False, fuller=None):
+    start = len(m.parts)
+    # Grip wrapped in twine, a round pommel and a crossguard.
+    m.rod(HANDLE_DARK, (0, -0.44, 0), (0, -0.17, 0), 0.03, 14)
+    for i in range(7):
+        y = -0.41 + i * 0.033
+        m.lathe(TWINE, (0, y - 0.011, 0), (0, y + 0.011, 0), [
+            (0, 0), (0.035, 0), (0.038, 0.011), (0.035, 0.022), (0, 0.022)], 14)
+    m.lathe(guard_mat, (0, -0.5, 0), (0, -0.43, 0), [
+        (0, 0), (0.03, 0.004), (0.048, 0.035), (0.03, 0.066), (0, 0.07)], 16, smooth=60)
+    m.box(guard_mat, (0.3, 0.055, 0.085), (0, -0.15, 0), 0.022)
+    for sx in (-1, 1):
+        m.box(guard_mat, (0.05, 0.08, 0.095), (sx * 0.15, -0.15, 0), 0.02)
+    if rough:
+        blade(m, blade_mat, -0.13, 0.8, 0.085, 0.04, jag=0.012, seed=5)
+    else:
+        blade(m, blade_mat, -0.13, 0.86, 0.075, 0.026)
+    if fuller:
+        # A darker groove down the middle of the blade.
+        m.box(fuller, (0.018, 0.5, 0.058), (0, 0.17, 0), 0.008)
+    tilt(m, m.parts[start:], (0, 0, 0), 37)
+
+
+def wood_sword(m):
+    sword(m, "work_wood_light", HANDLE_DARK)
+
+
+def stone_sword(m):
+    sword(m, ROCK, HANDLE_DARK, rough=True)
+
+
+def iron_sword(m):
+    sword(m, "steel", "iron_tool", fuller="iron_tool")
+
+
+def meat_slab(m, flesh, fat, seed, bone=False, size=0.2):
+    lump(m, flesh, (0, 0.1, 0), size, seed=seed, rough=0.14, squash=(1.35, 0.5, 1.0), subdiv=3)
+    # A band of fat along one edge and a few streaks through it.
+    lump(m, fat, (-size * 0.95, 0.11, 0.02), size * 0.42, seed=seed + 1, rough=0.12, squash=(0.55, 0.9, 2.1), subdiv=2)
+    rnd = random.Random(seed)
+    for i in range(4):
+        x = rnd.uniform(-0.12, 0.12)
+        z = rnd.uniform(-0.1, 0.1)
+        m.box(fat, (0.09, 0.008, 0.016), (x, 0.2, z), 0.004)
+    if bone:
+        m.rod("bone", (size * 0.6, 0.12, -0.04), (size * 1.55, 0.14, -0.1), 0.028, 12)
+        for dz in (-0.02, 0.025):
+            m.lathe("bone", (size * 1.55, 0.14, -0.1 + dz), (size * 1.55, 0.14, -0.1 + dz + 0.001),
+                    [(0, 0), (0.038, 0), (0.04, 0.001), (0, 0.001)], 14)
+            lump(m, "bone", (size * 1.6, 0.14, -0.1 + dz), 0.036, seed=seed + 5, rough=0.05, subdiv=2)
+
+
+def raw_beef(m):
+    meat_slab(m, "meat:#b5413c", "meat:#f2dccb", 21, size=0.22)
+
+
+def raw_porkchop(m):
+    meat_slab(m, "meat:#e48b86", "meat:#f7e3d6", 23, bone=True, size=0.19)
+
+
+def raw_mutton(m):
+    meat_slab(m, "meat:#c4504a", "meat:#f4e2d2", 27, bone=True, size=0.17)
+
+
+def leather(m):
+    # A soft folded hide, a little wavy at the edges, with a stitched tag.
+    lump(m, "hide:#9a6038", (0, 0.06, 0), 0.24, seed=31, rough=0.16, squash=(1.3, 0.18, 1.0), subdiv=3)
+    lump(m, "hide:#87512e", (0.05, 0.12, -0.04), 0.17, seed=32, rough=0.18, squash=(1.2, 0.2, 0.9), subdiv=3)
+    for i in range(5):
+        m.box("hide:#e6c79a", (0.03, 0.006, 0.008), (-0.1 + i * 0.05, 0.17, -0.11), 0.002)
+
+
+def wool(m):
+    rnd = random.Random(41)
+    for i in range(26):
+        th = rnd.uniform(0, math.tau)
+        ph = rnd.uniform(-0.4, 1.2)
+        d = Vector((math.cos(th) * math.cos(ph), math.sin(ph), math.sin(th) * math.cos(ph)))
+        c = Vector((0, 0.2, 0)) + Vector((d.x * 0.15, d.y * 0.11, d.z * 0.14))
+        lump(m, "fleece:#f6f0e4" if i % 4 else "fleece:#e9e0cf", tuple(c), rnd.uniform(0.07, 0.1),
+             seed=50 + i, rough=0.08, subdiv=2)
+
+
 ITEMS = {f.__name__: f for f in (
     wood_pickaxe, stone_pickaxe, iron_pickaxe, stick_axe, sturdy_axe,
-    sticks, leaves, apples, wood, stone, coal, copper_ore, iron_ore, gold_ore, sand, soil)}
+    sticks, leaves, apples, wood, stone, coal, copper_ore, iron_ore, gold_ore, sand, soil,
+    wood_sword, stone_sword, iron_sword, raw_beef, raw_porkchop, raw_mutton, leather, wool)}
 
 
 def main():
