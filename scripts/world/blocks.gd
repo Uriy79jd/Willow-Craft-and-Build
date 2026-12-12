@@ -38,11 +38,12 @@ static func furniture() -> Dictionary:
 
 
 ## Boxes for an item as [size: Vector3, centre: Vector3, material key].
-static func boxes(item: Dictionary) -> Array:
+## shape: another piece's boxes in this item's material (stairs corners).
+static func boxes(item: Dictionary, shape := "") -> Array:
 	var raw: Array
 	var default_material := ""
 	if item["kind"] == "piece":
-		raw = data()["pieces"][item["piece"]]["boxes"]
+		raw = data()["pieces"][shape if shape != "" else item["piece"]]["boxes"]
 		default_material = item["material"]
 	else:
 		raw = furniture()[item["furniture"]]["parts"]
@@ -224,12 +225,12 @@ static func _metal(color: Color, roughness: float) -> StandardMaterial3D:
 ## are our own detailed models; plain shapes are soft rounded boxes.
 ## `joined` (full blocks only) says which sides touch another block, so the
 ## edges between neighbours stay square and only the outside is rounded.
-static func mesh(item_id: StringName, joined := 0) -> ArrayMesh:
-	var key := "%s#%d" % [item_id, joined]
+static func mesh(item_id: StringName, joined := 0, shape := "") -> ArrayMesh:
+	var key := "%s#%d#%s" % [item_id, joined, shape]
 	if _meshes.has(key):
 		return _meshes[key]
-	var model := model_mesh(item_id)
-	_meshes[key] = model if model != null else build_mesh(item_id, true, joined)
+	var model := model_mesh(item_id) if shape == "" else null
+	_meshes[key] = model if model != null else build_mesh(item_id, true, joined, shape)
 	return _meshes[key]
 
 
@@ -291,7 +292,7 @@ static func is_full_block(item_id: StringName) -> bool:
 
 
 ## Builds an item's model from scratch (tools/bake_models.gd saves these).
-static func build_mesh(item_id: StringName, bake := true, joined := 0) -> ArrayMesh:
+static func build_mesh(item_id: StringName, bake := true, joined := 0, shape := "") -> ArrayMesh:
 	var item := Items.get_item(item_id)
 	var kit := ModelKit.new()
 	kit.bake = bake
@@ -306,7 +307,7 @@ static func build_mesh(item_id: StringName, bake := true, joined := 0) -> ArrayM
 		FurnitureBuilder.window(kit, FRAME_PAINT if glassy else item["material"], item["material"] if glassy else "glass_clear")
 	else:
 		kit.ground = false
-		for b in boxes(item):
+		for b in boxes(item, shape):
 			var size: Vector3 = b[0]
 			var key: String = b[2]
 			var r := minf(0.028, minf(size.x, minf(size.y, size.z)) * 0.18)

@@ -124,6 +124,53 @@ func joined_sides(cell: Vector3i) -> int:
 	return mask
 
 
+# ---------------------------------------------------------------- stair corners
+
+## Which way a stair's tall side points, by its rot.
+const _DIRS := [Vector3i(0, 0, 1), Vector3i(1, 0, 0), Vector3i(0, 0, -1), Vector3i(-1, 0, 0)]
+
+
+static func _is_stairs(info: Dictionary) -> bool:
+	return info.has("item") and Items.get_item(info["item"]).get("piece", "") == "stairs"
+
+
+## Stairs join up at corners the Minecraft way: a stair whose back meets the
+## side of another stair turns into an outside corner (one raised quarter),
+## and one whose front meets the side of another turns into an inside corner
+## (three raised quarters). Returns [shape, rot]: shape "" for straight stairs.
+func stair_shape(cell: Vector3i) -> Array:
+	var info: Dictionary = cells[cell]
+	var a: int = info["rot"]
+	var top: bool = info.get("top", false)
+	var back: Dictionary = cells.get(cell + _DIRS[a], {})
+	if _is_stairs(back) and back.get("top", false) == top:
+		var b: int = back["rot"]
+		if (b - a) % 2 != 0 and _can_take(cell, a, top, (b + 2) % 4):
+			return ["stairs_outer", _corner_rot(a, b, top)]
+	var front: Dictionary = cells.get(cell + _DIRS[(a + 2) % 4], {})
+	if _is_stairs(front) and front.get("top", false) == top:
+		var b: int = front["rot"]
+		if (b - a) % 2 != 0 and _can_take(cell, a, top, b):
+			return ["stairs_inner", _corner_rot(a, b, top)]
+	return ["", a]
+
+
+## A corner doesn't form if a stair facing the same way already carries the
+## straight run on that side.
+func _can_take(cell: Vector3i, a: int, top: bool, side: int) -> bool:
+	var n: Dictionary = cells.get(cell + _DIRS[side], {})
+	return not _is_stairs(n) or n["rot"] != a or n.get("top", false) != top
+
+
+## The corner models raise the quarter between local +z and local +x. Pick the
+## turn that lines those up with the two tall sides a and b (the corner is the
+## same whichever side is called which). Upside down, local +x lands one turn
+## the other way.
+static func _corner_rot(a: int, b: int, top: bool) -> int:
+	var next := (a + 3) % 4 if top else (a + 1) % 4
+	return a if b == next else b
+
+
 static func cell_transform(cell: Vector3i, rot: int, top := false) -> Transform3D:
 	if top:
 		# Turned over (half a turn about the side axis), so it hangs from the
@@ -156,17 +203,23 @@ func _rebuild(region: Vector2i) -> void:
 		var info: Dictionary = cells[cell]
 		if info.has("part_of") or region_of(cell) != region:
 			continue
-		var xform := cell_transform(cell, info["rot"], info.get("top", false))
+		var variant := ""
+		var rot: int = info["rot"]
+		if _is_stairs(info):
+			var corner := stair_shape(cell)
+			variant = corner[0]
+			rot = corner[1]
+		var xform := cell_transform(cell, rot, info.get("top", false))
 		var joined := 0
 		if Blocks.is_full_block(info["item"]):
 			# Full blocks join up with their neighbours: no rounded seams between them.
 			xform = cell_transform(cell, 0)
 			joined = joined_sides(cell)
-		var group := [info["item"], joined]
+		var group := [info["item"], joined, variant]
 		if not groups.has(group):
 			groups[group] = []
 		groups[group].append(xform)
-		for b in Blocks.boxes(Items.get_item(info["item"])):
+		for b in Blocks.boxes(Items.get_item(info["item"]), variant):
 			var size: Vector3 = b[0]
 			if size.x < 0.05 or size.y < 0.05 or size.z < 0.03:
 				continue # knobs and handles don't need collision
@@ -185,7 +238,7 @@ func _rebuild(region: Vector2i) -> void:
 	for group: Array in groups:
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = Blocks.mesh(group[0], group[1])
+		mm.mesh = Blocks.mesh(group[0], group[1], group[2])
 		var list: Array = groups[group]
 		mm.instance_count = list.size()
 		for i in list.size():

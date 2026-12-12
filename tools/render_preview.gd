@@ -254,6 +254,34 @@ func _blocks(scene: Node3D) -> void:
 				grid.place(Vector3i(1, 0, -1), &"brick_slab", 2)
 				cam.position = Vector3(-0.3, 2.0, 5.0)
 				cam.look_at(Vector3(-0.3, 1.3, -1.0))
+			"stair_corners":
+				# Left: a little brick platform ringed by stairs (outside corners).
+				# Right: stairs along the inside of an L of bricks (inside corner).
+				var grid := BuildGrid.new()
+				grid.name = "Grid"
+				stage.add_child(grid)
+				for x in [-4, -3]:
+					for z in [-2, -1]:
+						grid.place(Vector3i(x, 0, z), &"brick_block", 0)
+				for x in range(-5, -1):
+					grid.place(Vector3i(x, 0, -3), &"planks_stairs", 0)
+					grid.place(Vector3i(x, 0, 0), &"planks_stairs", 2)
+				for z in [-2, -1]:
+					grid.place(Vector3i(-5, 0, z), &"planks_stairs", 1)
+					grid.place(Vector3i(-2, 0, z), &"planks_stairs", 3)
+				for x in range(1, 5):
+					grid.place(Vector3i(x, 0, -3), &"brick_block", 0)
+					grid.place(Vector3i(x, 1, -3), &"brick_block", 0)
+				for z in range(-2, 1):
+					grid.place(Vector3i(4, 0, z), &"brick_block", 0)
+					grid.place(Vector3i(4, 1, z), &"brick_block", 0)
+				for x in range(1, 4):
+					grid.place(Vector3i(x, 0, -2), &"planks_stairs", 2)
+				for z in range(-1, 1):
+					grid.place(Vector3i(3, 0, z), &"planks_stairs", 1)
+				cam.fov = 42
+				cam.position = Vector3(-0.2, 5.2, 6.4)
+				cam.look_at(Vector3(-0.2, 0.2, -1.4))
 			"table":
 				for x in range(-2, 3):
 					for z in range(-2, 3):
