@@ -54,6 +54,11 @@ var _islands := FastNoiseLite.new()
 var _ores: Array[FastNoiseLite] = []
 
 
+## Grass tuft colours, matching the terrain shader's dry and lush tints.
+const GRASS_DRY := Color(1.08, 1.03, 0.78)
+const GRASS_LUSH := Color(0.8, 0.96, 0.86)
+
+
 func _init(world_seed: int) -> void:
 	_seed = world_seed
 	_setup(_continent, 0, 0.0011, 4)
@@ -668,4 +673,54 @@ func _scatter_props(coord: Vector3i, edits: Dictionary, tops: PackedInt32Array) 
 		# Rocks sit a little into the block so they look settled, not perched.
 		var sink := 0.18 if kind == "rock" else 0.0
 		props[kind].append(Transform3D(basis, Vector3(cx + 0.5, h - origin.y - sink, cz + 0.5)))
+	_scatter_grass(props, used, origin, edits, tops)
 	return props
+
+
+## Grass tufts on most open grass blocks. Plains and meadows are the lushest.
+## Each tuft also gets a colour (dry to lush) to match the block it grows on.
+func _scatter_grass(props: Dictionary, used: Dictionary, origin: Vector3i, edits: Dictionary, tops: PackedInt32Array) -> void:
+	var n := CHUNK_SIZE
+	var s := n + 2
+	var tufts: Array = []
+	var tints: Array = []
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(Vector3i(origin.x * 7 + 1, origin.z * 13 + 5, _seed + 99))
+	for cz in n:
+		for cx in n:
+			# Always draw the same numbers per column so tufts never shift.
+			var roll := rng.randf()
+			var jitter := Vector2(rng.randf_range(-0.22, 0.22), rng.randf_range(-0.22, 0.22))
+			var yaw := rng.randf() * TAU
+			var size := rng.randf_range(0.75, 1.25)
+			var twin := rng.randf()
+			var top := tops[(cz + 1) * s + cx + 1]
+			var h := top + 1
+			if h < origin.y or h >= origin.y + n or h < int(SEA_LEVEL) + 1:
+				continue
+			if roll > 0.72 or used.has(Vector2i(cx, cz)):
+				continue
+			var wx := origin.x + cx
+			var wz := origin.z + cz
+			if edited_block(edits, Vector3i(wx, top, wz)) >= 0 or edited_block(edits, Vector3i(wx, h, wz)) >= 0:
+				continue
+			var steep := 0
+			for o: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+				steep = maxi(steep, absi(tops[(cz + 1 + o.y) * s + cx + 1 + o.x] - top))
+			if base_block(wx, top, wz, top, steep) != Block.GRASS:
+				continue
+			var open := lands(wx, wz).x
+			if roll > lerpf(0.42, 0.72, open):
+				continue
+			var wet := moisture(wx, wz)
+			var tint := GRASS_DRY.lerp(GRASS_LUSH, wet)
+			var spots := [jitter]
+			if twin < 0.35:
+				spots.append(-jitter * 0.8 + Vector2(0.05, -0.05))
+			for spot: Vector2 in spots:
+				var basis := Basis(Vector3.UP, yaw).scaled(Vector3.ONE * size)
+				tufts.append(Transform3D(basis, Vector3(cx + 0.5 + spot.x, h - origin.y, cz + 0.5 + spot.y)))
+				tints.append(tint)
+				yaw += 1.9
+	props["grass"] = tufts
+	props["grass_tints"] = tints

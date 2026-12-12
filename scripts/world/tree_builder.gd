@@ -146,7 +146,10 @@ static func build_bush() -> ArrayMesh:
 	b._clusters.append([Vector3(0, 0.65, 0), 0.35])
 	b._dress_clusters()
 	var mesh := ArrayMesh.new()
-	b._leaves.commit(mesh, leaf_material("leaves_apple", Color(0.85, 0.95, 0.85)))
+	# Its own copy of the leaf look, so only bushes lean when walked through.
+	var mat := leaf_material("leaves_apple", Color(0.85, 0.95, 0.85)).duplicate() as ShaderMaterial
+	mat.set_shader_parameter("push", 1.0)
+	b._leaves.commit(mesh, mat)
 	return mesh
 
 

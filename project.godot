@@ -73,3 +73,26 @@ environment/defaults/default_clear_color=Color(0.96, 0.89, 0.8, 1)
 [gui]
 
 theme/custom_font="res://ui/fonts/InterDisplay-SemiBold.otf"
+
+[shader_globals]
+
+player_pos={
+"type": "vec3",
+"value": Vector3(0, -10000, 0)
+}
+foliage_trail_1={
+"type": "vec4",
+"value": Vector4(0, -10000, 0, -100)
+}
+foliage_trail_2={
+"type": "vec4",
+"value": Vector4(0, -10000, 0, -100)
+}
+foliage_trail_3={
+"type": "vec4",
+"value": Vector4(0, -10000, 0, -100)
+}
+foliage_clock={
+"type": "float",
+"value": 0.0
+}

@@ -4,11 +4,15 @@ shader_type spatial;
 // hand-painted tree, and the leaves sway a little in the breeze.
 render_mode cull_disabled, depth_draw_opaque;
 
+#include "res://shaders/foliage_push.gdshaderinc"
+
 uniform sampler2D leaf_texture : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform vec3 tint : source_color = vec3(1.0);
 uniform float alpha_cut = 0.42;
 uniform float wind = 1.0;
 uniform float translucency = 0.3;
+// Bushes lean away when you walk through them (trees leave this at 0).
+uniform float push = 0.0;
 
 varying vec3 v_normal;
 
@@ -20,6 +24,12 @@ void vertex() {
 	VERTEX.z += sway * 0.004 * h * wind;
 	// Each clump flutters on its own.
 	VERTEX += NORMAL * sin(TIME * 3.4 + world.x * 2.1 + world.y * 1.7 + world.z * 1.3) * 0.02 * wind * UV2.x;
+	if (push > 0.0) {
+		vec2 p = foliage_push(MODEL_MATRIX[3].xyz, 1.25);
+		float h = clamp(VERTEX.y / 0.9, 0.0, 1.0);
+		vec3 w = vec3(p.x, -length(p) * 0.35, p.y) * 0.28 * h * push;
+		VERTEX += inverse(mat3(MODEL_MATRIX)) * w;
+	}
 	v_normal = normalize((MODELVIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
 }
 

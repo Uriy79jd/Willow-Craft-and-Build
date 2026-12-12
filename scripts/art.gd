@@ -195,6 +195,59 @@ static func flowers_mesh() -> ArrayMesh:
 	return _cache["flowers"]
 
 
+## A tuft of grass: a dozen thin, curved blades of our own, darker at the root.
+## Blades lean a little outward from the middle so the tuft looks full.
+static func grass_mesh() -> ArrayMesh:
+	if _cache.has("grass"):
+		return _cache["grass"]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 512
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var shades := PackedVector2Array()
+	var indices := PackedInt32Array()
+	const SEGMENTS := 3
+	for blade in 20:
+		var a := rng.randf() * TAU
+		var r := sqrt(rng.randf()) * 0.24
+		var root := Vector3(cos(a) * r, 0.0, sin(a) * r)
+		var height := rng.randf_range(0.13, 0.3)
+		var width := rng.randf_range(0.028, 0.045)
+		var face := rng.randf() * TAU
+		var across := Vector3(cos(face), 0.0, sin(face))
+		var lean_dir := Vector3(cos(a), 0.0, sin(a)) if r > 0.02 else across.cross(Vector3.UP)
+		var lean := rng.randf_range(0.05, 0.16)
+		var shade := rng.randf_range(0.85, 1.1)
+		var start := verts.size()
+		for i in SEGMENTS + 1:
+			var t := float(i) / SEGMENTS
+			var centre := root + Vector3.UP * height * t + lean_dir * lean * t * t
+			var w := width * (1.0 - t * 0.92)
+			for side in [-1.0, 1.0]:
+				verts.append(centre + across * w * 0.5 * side)
+				normals.append(Vector3.UP)
+				uvs.append(Vector2(0.5 + side * 0.5, t))
+				shades.append(Vector2(lerpf(0.62, 1.12, t) * shade, 0.0))
+		for i in SEGMENTS:
+			var b := start + i * 2
+			indices.append_array([b, b + 2, b + 1, b + 1, b + 2, b + 3])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_TEX_UV2] = shades
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://shaders/grass.gdshader")
+	mesh.surface_set_material(0, mat)
+	_cache["grass"] = mesh
+	return mesh
+
+
 static func bush_mesh() -> ArrayMesh:
 	if not _cache.has("bush"):
 		_cache["bush"] = TreeBuilder.build_bush()

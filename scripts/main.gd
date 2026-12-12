@@ -150,6 +150,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
+	_update_foliage(delta)
 	_autosave_timer += delta
 	if _autosave_timer >= AUTOSAVE_EVERY:
 		_autosave_timer = 0.0
@@ -556,3 +557,25 @@ func _make_outline() -> MeshInstance3D:
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.visible = false
 	return mi
+
+
+## Tells the grass and bush shaders where you are, and where you were a moment
+## ago, so plants lean away as you pass and then wobble back into place.
+var _foliage_clock := 0.0
+var _foliage_trail: Array[Vector4] = [Vector4(0, -10000, 0, -100), Vector4(0, -10000, 0, -100), Vector4(0, -10000, 0, -100)]
+var _foliage_last := Vector3(0, -10000, 0)
+var _foliage_timer := 0.0
+
+func _update_foliage(delta: float) -> void:
+	_foliage_clock += delta
+	var at := player.global_position
+	_foliage_timer += delta
+	if _foliage_timer >= 0.12 and at.distance_to(_foliage_last) > 0.15:
+		_foliage_timer = 0.0
+		_foliage_trail.push_front(Vector4(_foliage_last.x, _foliage_last.y, _foliage_last.z, _foliage_clock))
+		_foliage_trail.resize(3)
+		_foliage_last = at
+		for i in 3:
+			RenderingServer.global_shader_parameter_set(&"foliage_trail_%d" % (i + 1), _foliage_trail[i])
+	RenderingServer.global_shader_parameter_set(&"foliage_clock", _foliage_clock)
+	RenderingServer.global_shader_parameter_set(&"player_pos", at)

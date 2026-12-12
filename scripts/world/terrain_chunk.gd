@@ -4,7 +4,7 @@ extends Node3D
 ## any water, and the trees, bushes and rocks growing on it.
 ## Built from data a worker thread made (see TerrainGenerator.generate_chunk).
 
-static var PROP_KINDS: Array = TreeBuilder.all_kinds() + ["bush", "rock", "flowers"]
+static var PROP_KINDS: Array = TreeBuilder.all_kinds() + ["bush", "rock", "flowers", "grass"]
 ## How many times a tree can be shaken before it needs a rest.
 const SHAKES_PER_TREE := 3
 const SHAKE_REGROW_SECONDS := 90.0
@@ -112,6 +112,9 @@ func _build_props(props: Dictionary, removed: Dictionary) -> void:
 		if list.is_empty() and not _multimeshes.has(kind):
 			continue
 		var visible: Array[Transform3D] = []
+		if kind == "grass":
+			_set_multimesh(kind, Array(list, TYPE_TRANSFORM3D, "", null), props.get("grass_tints", []))
+			continue
 		for xform: Transform3D in list:
 			var key := "%d,%d,%d,%d,%d" % [coord.x, coord.y, coord.z, roundi(xform.origin.x * 10.0), roundi(xform.origin.z * 10.0)]
 			if removed.has(key):
@@ -165,7 +168,7 @@ func _add_rock_shape(xform: Transform3D) -> void:
 	_props().add_child(shape)
 
 
-func _set_multimesh(kind: String, transforms: Array[Transform3D]) -> void:
+func _set_multimesh(kind: String, transforms: Array[Transform3D], tints: Array = []) -> void:
 	var mmi: MultiMeshInstance3D = _multimeshes.get(kind)
 	if mmi == null:
 		mmi = MultiMeshInstance3D.new()
@@ -174,17 +177,23 @@ func _set_multimesh(kind: String, transforms: Array[Transform3D]) -> void:
 		_multimeshes[kind] = mmi
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = kind == "grass"
 	match kind:
 		"bush": mm.mesh = Art.bush_mesh()
 		"rock": mm.mesh = Art.rock_mesh()
 		"flowers": mm.mesh = Art.flowers_mesh()
+		"grass": mm.mesh = Art.grass_mesh()
 		_: mm.mesh = Art.tree_mesh(kind)
 	mm.instance_count = transforms.size()
 	for i in transforms.size():
 		mm.set_instance_transform(i, transforms[i])
+		if mm.use_custom_data:
+			mm.set_instance_custom_data(i, tints[i] if i < tints.size() else Color.WHITE)
 	mmi.multimesh = mm
 	# Small things pop out at a distance to save draw time on the phone.
-	mmi.visibility_range_end = 60.0 if kind == "bush" or kind == "flowers" else 0.0
+	mmi.visibility_range_end = 60.0 if kind == "bush" or kind == "flowers" else (40.0 if kind == "grass" else 0.0)
+	if kind == "grass":
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 ## Finds the tree a ray hit, from the collider and shape index of the hit.
