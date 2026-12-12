@@ -15,7 +15,7 @@ const AIR_DRAG_PER_TICK := 0.98
 const AIR_GRIP := 0.25
 ## Jumping while running gives a little push forward, like a sprint jump.
 const SPRINT_JUMP_BOOST := 1.6
-@export var step_height := 0.55
+@export var step_height := 0.6
 ## Minecraft sizes: 1.8 m tall, 0.6 m wide, eyes at 1.62 m.
 const HEIGHT := 1.8
 @export var eye_height := 1.62
@@ -191,7 +191,7 @@ func _physics_process(delta: float) -> void:
 	# Just after a knock (a bee sting) you slide back before you can steer again.
 	_knock_left -= delta
 	var grip := acceleration * (0.15 if _knock_left > 0.0 else 1.0)
-	if not is_on_floor() and not flying and not swimming:
+	if not is_on_floor() and not flying and not swimming and _hover_left <= 0.0:
 		grip *= AIR_GRIP
 	elif swimming:
 		grip *= WATER_GRIP
@@ -223,7 +223,10 @@ func _physics_process(delta: float) -> void:
 		if jumping and is_on_wall() and dir.length() > 0.1:
 			velocity.y = maxf(velocity.y, 4.2)
 	elif not is_on_floor():
-		_fall(delta)
+		if _hover_left > 0.0:
+			velocity.y = 0.0 # stepping up: carried level onto the step
+		else:
+			_fall(delta)
 	elif jumping:
 		velocity.y = jump_velocity
 		if sprinting and dir.length() > 0.1:
@@ -236,9 +239,17 @@ func _physics_process(delta: float) -> void:
 		_want_jump = false
 
 	_keep_on_edge(delta)
+	_step_up(dir, delta)
+	var before := global_position
+	var was_on_floor := is_on_floor()
 	move_and_slide()
+	_hover_track(before, delta)
+	# Walking down a slab or a stair, the floor snap drops you at once; ease
+	# the camera down after you the same way it eases up.
+	if was_on_floor and is_on_floor() and not flying and before.y - global_position.y > 0.1:
+		step_offset = clampf(step_offset + before.y - global_position.y, -step_height * 2.0, step_height * 2.0)
 	_landing_sound()
-	_step_up(dir)
+	step_offset = move_toward(step_offset, 0.0, STEP_EASE_SPEED * delta)
 	_auto_jump(dir)
 	_check_stuck(delta)
 	_animate(delta)
@@ -270,14 +281,80 @@ func _keep_on_edge(delta: float) -> void:
 		velocity.z = 0.0
 
 
-## Lets the player walk up half-block steps, slabs and stairs.
-func _step_up(dir: Vector3) -> void:
-	if dir.length() < 0.1 or not is_on_floor() or not is_on_wall():
+## Lets the player walk up slabs, stairs and anything up to 0.6 high
+## without jumping, like Minecraft. It looks ahead before moving: if your feet
+## would bump something low with room above it, you're lifted onto it first,
+## so you keep your speed instead of stopping at the edge. The lift happens to
+## the body at once (like Minecraft's), but the camera and your model ease up
+## over a moment (step_offset), so going up a staircase is smooth.
+const STEP_EASE_SPEED := 4.5
+const STEP_PROBE := 0.32 # a touch more than the body's radius
+var step_offset := 0.0
+
+
+## After a lift you're carried level (no falling, no floor snap pulling you
+## back down) until your middle is over the step, then you settle onto it.
+var _hover_left := 0.0
+var _hover_dist := 0.0
+var _snap_length := -1.0
+
+
+func _hover_track(before: Vector3, delta: float) -> void:
+	if _hover_left <= 0.0:
 		return
-	var step := Vector3.UP * step_height
-	var raised := global_transform.translated(step)
-	if not test_move(global_transform, step) and not test_move(raised, dir.normalized() * 0.3):
-		global_position += step + dir.normalized() * 0.12
+	_hover_left -= delta
+	_hover_dist -= Vector2(global_position.x - before.x, global_position.z - before.z).length()
+	if _hover_dist <= 0.0 or is_on_floor() or Vector2(velocity.x, velocity.z).length() < 0.05:
+		_hover_left = 0.0
+	if _hover_left <= 0.0:
+		floor_snap_length = _snap_length
+
+
+func _step_up(dir: Vector3, delta: float) -> void:
+	if _snap_length < 0.0:
+		_snap_length = floor_snap_length
+	if _hover_left > 0.0:
+		return
+	if flying or swimming or not is_on_floor() or velocity.y > 0.5:
+		return
+	var flat := Vector3(velocity.x, 0.0, velocity.z)
+	if flat.length() < 0.2:
+		if dir.length() < 0.1:
+			return
+		flat = dir.normalized() * 0.2
+	var ahead := flat.normalized() * maxf(flat.length() * delta * 2.0, 0.12)
+	var hit := KinematicCollision3D.new()
+	# Blocked at the feet?
+	if not test_move(global_transform, ahead, hit):
+		return
+	if absf(hit.get_normal().y) > 0.7:
+		return # that's floor, not a step
+	# Room to go up and then on?
+	var lift := Vector3.UP * step_height
+	if test_move(global_transform, lift):
+		return
+	var raised := global_transform.translated(lift)
+	if test_move(raised, ahead):
+		return
+	# How high is the step really? Reach in until your middle is over it (a
+	# rounded foot would only catch its edge) and drop back down onto it.
+	var probe := flat.normalized() * (STEP_PROBE + ahead.length())
+	var block := KinematicCollision3D.new()
+	if test_move(raised, probe, block):
+		probe = block.get_travel()
+	var over := raised.translated(probe)
+	var down := KinematicCollision3D.new()
+	if not test_move(over, Vector3.DOWN * step_height, down):
+		return # nothing there to stand on
+	var rise := step_height - down.get_travel().length()
+	if rise < 0.05:
+		return
+	global_position.y += rise + 0.01
+	step_offset = clampf(step_offset - rise, -step_height * 2.0, step_height * 2.0)
+	velocity.y = 0.0
+	_hover_left = 0.5
+	_hover_dist = probe.length()
+	floor_snap_length = 0.0
 
 
 ## Minecraft's auto-jump for touch screens: walk into a one-block step and you
@@ -306,6 +383,7 @@ func _check_stuck(delta: float) -> void:
 
 func _animate(delta: float) -> void:
 	var flat := Vector2(velocity.x, velocity.z)
+	visual.position.y = step_offset
 	if model != null:
 		model.swim = swim_sprinting
 		model.paddle = swimming and not is_on_floor()

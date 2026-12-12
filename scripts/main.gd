@@ -78,7 +78,7 @@ func _ready() -> void:
 			player.sprinting = true)
 	hud.touch.looked.connect(camera.look)
 	hud.touch.zoomed.connect(camera.zoom)
-	hud.touch.tapped.connect(func(pos: Vector2) -> void: _use(_ray_from_screen(_aim_point(pos))))
+	hud.touch.tapped.connect(func(pos: Vector2) -> void: _tap_place(_ray_from_screen(_aim_point(pos))))
 	hud.touch.hold_started.connect(func(pos: Vector2) -> void: _hold = { "source": "touch", "screen": pos, "key": "", "progress": 0.0 })
 	hud.touch.hold_moved.connect(func(pos: Vector2) -> void:
 		if _hold.get("source") == "touch":
@@ -173,16 +173,17 @@ func _process(delta: float) -> void:
 		_crack.visible = false
 		_use_timer = 0.0
 		return
-	# Controller: one press of LT places once; keep holding to place a row,
-	# slowly. Hold RT to keep breaking.
+	# Controller: one press of LT places once; keep holding to keep placing,
+	# locked to the line you started (see _held_place). Hold RT to keep breaking.
 	if Input.is_action_just_pressed("use"):
+		_line = {}
 		_use(_ray_from_center())
 		_use_timer = USE_FIRST_REPEAT
 	elif Input.is_action_pressed("use"):
 		_use_timer -= delta
-		if _use_timer <= 0.0:
-			_use_timer = USE_REPEAT
-			_use(_ray_from_center())
+		_held_place(_ray_from_center())
+	elif Input.is_action_just_released("use"):
+		_line = {}
 	if Input.is_action_pressed("break"):
 		if _hold.get("source") != "pad":
 			_hold = { "source": "pad", "key": "", "progress": 0.0 }
@@ -431,23 +432,30 @@ func _place_piece(hit: Dictionary, kind: String, item: StringName) -> void:
 	if _merge_slab(hit, kind, item):
 		return
 	var cell := _place_cell(hit, kind)
+	if _place_piece_at(cell, item, top, true):
+		_note_placed(cell, _face(hit) if kind != "plant" else Vector3i.UP, item, top)
+
+
+## Puts a piece in a cell, if there's room. Returns true if it went in.
+func _place_piece_at(cell: Vector3i, item: StringName, top: bool, explain := false) -> bool:
 	var rot := camera.build_rotation()
 	var spots := BuildGrid.footprint(cell, item, rot)
 	for c in spots:
 		if not _cell_free(c, 1):
-			if spots.size() > 1 and Blocks.length(Items.get_item(item)) > 1:
+			if explain and spots.size() > 1 and Blocks.length(Items.get_item(item)) > 1:
 				hud.show_toast("A bed needs two free spaces.")
-			return
+			return false
 	if not world.build.can_place(cell, item, rot):
-		return
+		return false
 	if not world.build.place(cell, item, rot, top):
-		return
+		return false
 	for c in spots:
 		world.break_plant(c)
 	if not Game.is_creative():
 		Game.add_item(item, -1)
 	Sound.block(Sound.group_for_item(item), &"place", Vector3(cell) + Vector3(0.5, 0.5, 0.5))
 	player.punch()
+	return true
 
 
 ## Clicking the open side of a slab with the same slab fills the cell: either
@@ -476,24 +484,33 @@ func _merge_slab(hit: Dictionary, kind: String, item: StringName) -> bool:
 		Game.add_item(item, -1)
 	Sound.block(Sound.group_for_item(item), &"place", Vector3(cell) + Vector3(0.5, 0.5, 0.5))
 	player.punch()
+	_note_placed(cell, face, item, _wants_top(hit))
 	return true
 
 
 ## Places a ground block (soil, sand or stone) against the face you point at.
 func _place_block(hit: Dictionary, kind: String, item: StringName) -> void:
 	var cell := _place_cell(hit, kind)
-	if not _cell_free(cell, 1):
-		return
 	if not Game.is_creative() and Game.count(item) <= 0:
 		hud.show_toast("Dig some %s first." % Items.display_name(item).to_lower())
 		return
+	if _place_block_at(cell, item):
+		_note_placed(cell, _face(hit) if kind != "plant" else Vector3i.UP, item, false)
+
+
+func _place_block_at(cell: Vector3i, item: StringName) -> bool:
+	if not _cell_free(cell, 1):
+		return false
+	if not Game.is_creative() and Game.count(item) <= 0:
+		return false
 	var block: int = TerrainGenerator.ITEM_BLOCKS.get(item, TerrainGenerator.Block.DIRT)
 	if world.set_block(cell, block) < 0:
-		return
+		return false
 	Sound.block(Sound.group_for_item(item), &"place", Vector3(cell) + Vector3(0.5, 0.5, 0.5))
 	if not Game.is_creative():
 		Game.add_item(item, -1)
 	player.punch()
+	return true
 
 
 ## Plants grass or a flower on top of the grass or soil block you point at.
@@ -1004,3 +1021,110 @@ func _exit_tree() -> void:
 	if _muffle_index >= 0 and _muffle_index < AudioServer.get_bus_effect_count(0):
 		AudioServer.remove_bus_effect(0, _muffle_index)
 		_muffle_index = -1
+
+
+# ------------------------------------------------------- placing in a line
+
+## Placing the Minecraft way when you keep going. Holding place (LT) puts a
+## block every 4 ticks (0.2 s), and only against faces that point the same
+## way as the first one, the way Bedrock locks held placing. On top of that,
+## the line you started keeps growing from the block you just placed: fly up
+## looking down and each new block goes under your feet; walk backwards off an
+## edge and the bridge grows behind you. So a fast pillar or bridge never puts
+## a block on the side of the last one, or anywhere else.
+## Quick taps on the screen chain the same way.
+const LINE_MIN_GAP := 0.1     # a held line can grow this fast (fast flying)
+const TAP_CHAIN_WINDOW := 0.6 # taps this close together carry on the line
+const LINE_AIM_CONE := 0.55   # how far off (radians) you can look from the next cell
+
+var _line := {}   # cell, dir, item, top, time
+
+
+func _note_placed(cell: Vector3i, dir: Vector3i, item: StringName, top: bool) -> void:
+	if _line.is_empty() or _line.get("item") != item:
+		_line = { "dir": dir }
+	_line["cell"] = cell
+	_line["item"] = item
+	_line["top"] = top
+	_line["time"] = Time.get_ticks_msec() / 1000.0
+	_use_timer = USE_REPEAT
+
+
+func _line_age() -> float:
+	return Time.get_ticks_msec() / 1000.0 - float(_line.get("time", -100.0))
+
+
+## Held place, each frame.
+func _held_place(hit: Dictionary) -> void:
+	if _line.is_empty():
+		# Nothing placed yet (say you started on air): try again at Minecraft's rate.
+		if _use_timer <= 0.0:
+			_use_timer = USE_REPEAT
+			_use(hit)
+		return
+	if Game.held() != _line["item"]:
+		_line = {}
+		return
+	# The line grows as soon as there's room for the next block.
+	if _line_age() >= LINE_MIN_GAP and _extend_line(hit):
+		return
+	if _use_timer > 0.0:
+		return
+	_use_timer = USE_REPEAT
+	# Otherwise, like Bedrock: only against faces pointing the same way.
+	var kind := _kind(hit)
+	if kind in ["ground", "build"] and _face(hit) == _line["dir"]:
+		_use(hit)
+
+
+## A tap: carries on a line you're building fast, otherwise a normal tap.
+func _tap_place(hit: Dictionary) -> void:
+	var chaining: bool = not _line.is_empty() and _line_age() < TAP_CHAIN_WINDOW and Game.held() == _line["item"]
+	if chaining:
+		var kind := _kind(hit)
+		var aimed_same_way: bool = kind in ["ground", "build"] and _face(hit) == _line["dir"] \
+				and _place_cell(hit, kind) != _line["cell"]
+		# Hitting the side of the block you just put down, or open air, while
+		# racing along: the block goes on the end of the line instead.
+		if not aimed_same_way and _extend_line(hit):
+			return
+	elif _line_age() >= TAP_CHAIN_WINDOW:
+		_line = {}
+	_use(hit)
+
+
+## Puts the next block on the end of the line, if it's free, in reach and
+## roughly where you're looking. Returns true if it did.
+func _extend_line(hit: Dictionary) -> bool:
+	var last: Vector3i = _line["cell"]
+	if not world.is_solid_cell(last) and not world.build.has_piece(last):
+		_line = {} # the line was broken
+		return false
+	var next: Vector3i = last + (_line["dir"] as Vector3i)
+	if not _cell_free(next, 1):
+		return false
+	if _last_ray.is_empty():
+		return false
+	var eye: Vector3 = _last_ray[3]
+	var reach: float = _last_ray[4]
+	var centre := Vector3(next) + Vector3(0.5, 0.5, 0.5)
+	if eye.distance_to(centre) > reach + 0.5:
+		return false
+	# Don't jump to the line when you're plainly looking somewhere else.
+	var to := (centre - (_last_ray[0] as Vector3)).normalized()
+	if not hit.is_empty() and _kind(hit) in ["ground", "build"]:
+		var aimed := _hit_cell(hit, _kind(hit))
+		if aimed != last and aimed != next and (_last_ray[1] as Vector3).angle_to(to) > LINE_AIM_CONE:
+			return false
+	elif (_last_ray[1] as Vector3).angle_to(to) > LINE_AIM_CONE * 1.6:
+		return false
+	var item: StringName = _line["item"]
+	var ok := false
+	match Game.held_info().get("kind", ""):
+		"block":
+			ok = _place_block_at(next, item)
+		"piece":
+			ok = _place_piece_at(next, item, _line["top"])
+	if ok:
+		_note_placed(next, _line["dir"], item, _line["top"])
+	return ok

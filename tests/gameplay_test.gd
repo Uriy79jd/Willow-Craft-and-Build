@@ -507,6 +507,7 @@ func _run() -> void:
 		_check(found_plant.get("plant", Vector3i(-1, -1, -1)) == probe, "the crosshair can aim at grass and flowers")
 
 	await _check_beds_saplings_rocks_water(world, player, game)
+	await _check_line_placing_and_steps(main, world, player, game)
 
 	print("%d failed" % _fails)
 	get_tree().quit(1 if _fails > 0 else 0)
@@ -640,3 +641,102 @@ func _nearest_tree(world: World, from: Vector3) -> Array:
 					best_d = d
 					best = [chunk, i]
 	return best
+
+
+func _check_line_placing_and_steps(main: Node, world: World, player: Player, game: Node) -> void:
+	game.set_mode(Game.Mode.CREATIVE)
+	var feet: Vector3i = world.cell_of(player.global_position)
+	var h := world.top_at(feet.x, feet.z) + 30
+	var base := Vector3i(feet.x, h, feet.z)
+
+	# Pillaring: fly up looking down with place held; each block goes under you.
+	world.build.place(base, &"concrete_block", 0)
+	game.set_slot(0, &"stone_bricks_block")
+	game.select_slot(0)
+	player.flying = true
+	player.global_position = Vector3(base) + Vector3(0.5, 1.02, 0.5)
+	main.camera.pitch = -1.45
+	await get_tree().process_frame
+	main._line = {}
+	main._place_piece({ "position": Vector3(base) + Vector3(0.5, 1.0, 0.5), "normal": Vector3.UP }, "build", &"stone_bricks_block")
+	_check(not main._line.is_empty() or world.build.item_at(base + Vector3i.UP) == &"", "(first block waits until you're off it)")
+	# Rise and let the held line do the rest.
+	var placed := 0
+	main._line = { "cell": base, "dir": Vector3i.UP, "item": &"stone_bricks_block", "top": false, "time": 0.0 }
+	for i in 6:
+		player.global_position = Vector3(base) + Vector3(0.5, 2.05 + i, 0.5)
+		await get_tree().physics_frame
+		await get_tree().process_frame
+		var hit: Dictionary = main._ray_from_center()
+		main._line["time"] = 0.0
+		if main._extend_line(hit):
+			placed += 1
+	_check(placed == 6, "flying up with place held builds a pillar under you (%d of 6)" % placed)
+	var straight := true
+	for i in range(1, 7):
+		straight = straight and world.build.item_at(base + Vector3i.UP * i) == &"stone_bricks_block"
+	_check(straight, "every block of the pillar is on top of the last, none to the side")
+
+	# Bridging: walking back off the edge, the line keeps going the same way.
+	var bridge_base := base + Vector3i(4, 0, 0)
+	world.build.place(bridge_base, &"concrete_block", 0)
+	main._line = { "cell": bridge_base, "dir": Vector3i(0, 0, -1), "item": &"stone_bricks_block", "top": false, "time": 0.0 }
+	var bridged := 0
+	for i in 5:
+		player.global_position = Vector3(bridge_base) + Vector3(0.5, 1.02, 0.5 - i)
+		main.camera.yaw = 0.0
+		main.camera.pitch = -1.1
+		await get_tree().physics_frame
+		await get_tree().process_frame
+		main._line["time"] = 0.0
+		if main._extend_line(main._ray_from_center()):
+			bridged += 1
+	_check(bridged >= 4 and world.build.item_at(bridge_base + Vector3i(0, 0, -1)) == &"stone_bricks_block" and world.build.item_at(bridge_base + Vector3i(0, 1, -1)) == &"", "bridging backwards keeps placing in a straight line (%d)" % bridged)
+	# Looking far away, the line doesn't jump there.
+	main.camera.pitch = 0.6
+	main.camera.yaw = 2.0
+	await get_tree().process_frame
+	main._line["time"] = 0.0
+	_check(not main._extend_line(main._ray_from_center()), "looking away stops the line")
+	main._line = {}
+	player.flying = false
+
+	# Steps: walk up slabs and stairs without stopping or jumping.
+	var sx := feet.x + 10
+	var start := Vector3i(sx, h + 10, feet.z)
+	for z in range(0, -12, -1):
+		for x in range(-1, 2):
+			world.build.place(start + Vector3i(x, 0, z), &"concrete_block", 0)
+	# A slab, a full block, a slab on top, then a run of stairs.
+	for x in range(-1, 2):
+		world.build.place(start + Vector3i(x, 1, -3), &"planks_slab", 0)
+		world.build.place(start + Vector3i(x, 1, -4), &"concrete_block", 0)
+		world.build.place(start + Vector3i(x, 1, -5), &"concrete_block", 0)
+		world.build.place(start + Vector3i(x, 2, -5), &"planks_slab", 0)
+		for z in range(-6, -12, -1):
+			world.build.place(start + Vector3i(x, 1, z), &"concrete_block", 0)
+		world.build.place(start + Vector3i(x, 2, -6), &"planks_stairs", 2)
+		for z in range(-7, -12, -1):
+			world.build.place(start + Vector3i(x, 2, z), &"concrete_block", 0)
+	for i in 4:
+		await get_tree().process_frame
+	player.auto_jump = false
+	player.global_position = Vector3(start) + Vector3(0.5, 1.05, -0.5)
+	player.velocity = Vector3.ZERO
+	await get_tree().physics_frame
+	player.walk_to(Vector3(start) + Vector3(0.5, 3.0, -10.5), 0.3)
+	var t := 0.0
+	var slowest := 99.0
+	var max_jump_v := 0.0
+	while t < 6.0 and player.global_position.z > start.z - 10.0:
+		await get_tree().physics_frame
+		t += 1.0 / Engine.physics_ticks_per_second
+		if t > 0.6 and player.global_position.z > start.z - 9.0:
+			slowest = minf(slowest, Vector2(player.velocity.x, player.velocity.z).length())
+		max_jump_v = maxf(max_jump_v, player.velocity.y)
+	player.cancel_walk()
+	player.auto_jump = true
+	_check(player.global_position.y > start.y + 2.9, "walking up a slab, a block, a slab and stairs gets to the top (y %.2f)" % (player.global_position.y - start.y))
+	_check(t < 4.0, "without getting stuck (%.1f s for 10 blocks)" % t)
+	_check(slowest > player.walk_speed * 0.6, "and without slowing at each step (slowest %.2f m/s)" % slowest)
+	_check(max_jump_v < 1.0, "it steps up, no jumping (%.2f)" % max_jump_v)

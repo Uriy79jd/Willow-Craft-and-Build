@@ -88,7 +88,7 @@ func _process(delta: float) -> void:
 		yaw = wrapf(yaw - turn.x, -PI, PI)
 		pitch = clampf(pitch - turn.y, -PITCH_LIMIT, PITCH_LIMIT)
 	var eye_height := target.eye_height - (0.35 if target.crouching else 0.0)
-	var eye := target.global_position + Vector3.UP * eye_height
+	var eye := target.global_position + Vector3.UP * (eye_height + target.step_offset)
 	var look_basis := Basis.from_euler(Vector3(pitch, yaw, 0.0))
 	var pos := eye
 	if view == View.THIRD:
