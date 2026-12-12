@@ -226,27 +226,106 @@ func pickaxe_level() -> int:
 	return info["level"] if info.get("kind") == "pickaxe" else 0
 
 
-## Seconds of holding to break a kind of ground with what's in hand,
-## or -1 if it can't be mined yet. Survival takes a little while, like
-## Minecraft: about a second for soil by hand, two for stone with a wooden pickaxe.
-func mine_time(material: StringName) -> float:
-	if material == &"bedrock" or material == &"":
+# ------------------------------------------------------------- breaking
+## Breaking works exactly like Minecraft's: every block has a hardness, the
+## right tool multiplies your speed (wood 2, stone 4, iron 6), and each tick
+## (1/20 s) adds speed / hardness / 30 to the crack, or / 100 if what you hold
+## can't harvest that block (it then drops nothing). Breaking in the air or
+## with your head under water is 5 times slower. Creative breaks everything at
+## once (except with a sword in hand, like Minecraft).
+
+const TICK := 0.05
+## Pause after a block breaks before the next one starts (6 ticks).
+const BREAK_DELAY := 0.3
+## Speed of the right tool by its level: wood, stone, iron.
+const TOOL_SPEED := { 1: 2.0, 2: 4.0, 3: 6.0 }
+## Ground blocks: [hardness, best tool, pickaxe level needed to get a drop].
+const GROUND_BREAK := {
+	&"soil": [0.5, "", 0], &"sand": [0.5, "", 0], &"stone": [1.5, "pickaxe", 1],
+	&"coal": [3.0, "pickaxe", 1], &"copper_ore": [3.0, "pickaxe", 2],
+	&"iron_ore": [3.0, "pickaxe", 2], &"gold_ore": [3.0, "pickaxe", 3],
+}
+const GRASS_HARDNESS := 0.6
+
+
+## [hardness, best tool, pickaxe level needed] for a built piece or furniture.
+func build_break_info(item: StringName) -> Array:
+	var info := Items.get_item(item)
+	if info.get("kind") == "furniture":
+		match String(info.get("furniture", "")):
+			"stove", "fridge":
+				return [3.5, "pickaxe", 1]
+			"door", "door_open":
+				return [3.0, "axe", 0]
+			"bed":
+				return [0.2, "", 0]
+		return [2.5, "axe", 0]
+	var m := String(info.get("material", ""))
+	if m == "log" or m.ends_with("planks") or m == "drywall":
+		return [2.0, "axe", 0]
+	if m.begins_with("glass"):
+		return [0.3, "", 0]
+	if m.begins_with("wool"):
+		return [0.8, "", 0]
+	if m == "thatch":
+		return [0.5, "", 0]
+	if m == "sandstone":
+		return [0.8, "pickaxe", 1]
+	if m in ["cobblestone", "mossy_cobblestone", "brick", "roof_tiles", "smooth_stone"]:
+		return [2.0, "pickaxe", 1]
+	if m == "concrete":
+		return [1.8, "pickaxe", 1]
+	if m == "terracotta":
+		return [1.25, "pickaxe", 1]
+	return [1.5, "pickaxe", 1] # stone bricks, tiles, marble
+
+
+## Whether what you hold gets a drop from a block that needs this pickaxe level.
+func can_harvest(need_level: int) -> bool:
+	if need_level <= 0 or is_creative():
+		return true
+	var info := held_info()
+	return info.get("kind") == "pickaxe" and int(info.get("level", 0)) >= need_level
+
+
+## Seconds of holding to break a block, Minecraft's way: 0 breaks at once,
+## -1 can't be broken. `slowed` divides your speed (5 in the air, 5 more
+## with your head under water).
+func break_seconds(hardness: float, tool: String, need_level: int, slowed := 1.0) -> float:
+	if hardness < 0.0:
 		return -1.0
 	if is_creative():
-		return 0.2
-	var need: int = MINE_LEVEL.get(material, 1)
-	var level := pickaxe_level()
-	if level < need:
+		return -1.0 if held_info().get("kind") == "sword" else 0.0
+	if hardness == 0.0:
+		return 0.0
+	var speed := 1.0
+	var info := held_info()
+	if tool != "" and info.get("kind") == tool:
+		speed = TOOL_SPEED.get(int(info.get("level", 1)), 1.0)
+	speed /= slowed
+	var damage := speed / hardness / (30.0 if can_harvest(need_level) else 100.0)
+	if damage > 1.0:
+		return 0.0
+	return ceilf(1.0 / damage) * TICK
+
+
+## Seconds to dig a ground block (-1 = never, like bedrock).
+func mine_time(material: StringName, grass := false, slowed := 1.0) -> float:
+	if material == &"bedrock" or material == &"" or not GROUND_BREAK.has(material):
 		return -1.0
-	if material == &"soil" or material == &"sand":
-		return 1.0 if level == 0 else 0.65
-	var base := 2.0 if material == &"stone" else 2.8
-	return base / (1.0 + 0.4 * (level - need))
+	var b: Array = GROUND_BREAK[material]
+	return break_seconds(GRASS_HARDNESS if grass else float(b[0]), b[1], b[2], slowed)
 
 
-## Seconds of holding to take down a built piece.
-func build_break_time() -> float:
-	return 0.2 if is_creative() else 1.2
+## Whether digging this ground block now gives you the block.
+func mine_drops(material: StringName) -> bool:
+	return can_harvest(int((GROUND_BREAK.get(material, [0, "", 0]) as Array)[2]))
+
+
+## Seconds to take down a built piece.
+func build_break_time(item: StringName, slowed := 1.0) -> float:
+	var b := build_break_info(item)
+	return break_seconds(b[0], b[1], b[2], slowed)
 
 
 # -------------------------------------------------------------- crafting

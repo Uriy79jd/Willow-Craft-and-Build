@@ -193,6 +193,40 @@ static func local_sides(mask: int, basis: Basis) -> int:
 	return out
 
 
+# ------------------------------------------------------- thin walls and panes
+
+## Which sides (1 north, 2 east, 4 south, 8 west) a thin wall or pane joins:
+## any full block, another thin wall or pane, or a window, like Minecraft's
+## glass panes.
+func thin_mask(cell: Vector3i) -> int:
+	var mask := 0
+	var dirs := [Vector3i(0, 0, -1), Vector3i(1, 0, 0), Vector3i(0, 0, 1), Vector3i(-1, 0, 0)]
+	for i in 4:
+		var info: Dictionary = cells.get(cell + dirs[i], {})
+		if info.has("part_of"):
+			info = cells.get(info["part_of"], {})
+		if not info.has("item"):
+			continue
+		var item := Items.get_item(info["item"])
+		if Blocks.is_full_block(info["item"]) or Blocks.is_thin(info["item"]) or item.get("piece") == "window":
+			mask |= 1 << i
+	return mask
+
+
+## [shape, turn] for a thin piece: straight when it only joins along one line
+## (it turns to meet a block beside it), a post with arms at corners and
+## crossings, and as placed when nothing is next to it.
+func thin_shape(cell: Vector3i, rot: int) -> Array:
+	var mask := thin_mask(cell)
+	if mask == 0:
+		return ["", rot]
+	if mask & 5 == 0:
+		return ["", 0]   # only east/west: runs along X
+	if mask & 10 == 0:
+		return ["", 1]   # only north/south: runs along Z
+	return ["thin_%d" % mask, 0]
+
+
 # ---------------------------------------------------------------- stair corners
 
 ## Which way a stair's tall side points, by its rot.
@@ -299,7 +333,13 @@ func _rebuild(region: Vector2i) -> void:
 			rot = corner[1]
 		if Blocks.pairs_up(info["item"]):
 			variant = bed_pair(cell)
-		var xform := cell_transform(cell, rot, info.get("top", false))
+		var top: bool = info.get("top", false)
+		if Blocks.is_thin(info["item"]):
+			var shape := thin_shape(cell, rot)
+			variant = shape[0]
+			rot = shape[1]
+			top = false
+		var xform := cell_transform(cell, rot, top)
 		var joined := 0
 		if Blocks.is_full_block(info["item"]):
 			# Full blocks join up with their neighbours: no rounded seams between them.

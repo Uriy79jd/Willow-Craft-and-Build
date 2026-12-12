@@ -12,20 +12,15 @@ const RAY_MASK := 1 | 4 | 8 | 16 # ground + trees/rocks + built pieces + animals
 ## Seconds between hits while you keep holding on an animal.
 const ATTACK_EVERY := 0.45
 ## Holding Use keeps placing at Minecraft's pace: one block every 4 ticks
-## (0.2 s), right from the start.
+## (0.2 s) after the first.
 const USE_REPEAT := 0.2
 const USE_FIRST_REPEAT := 0.2
 ## A short pause between blocks when you keep holding Break, like Minecraft
 ## (5 ticks in survival; in creative blocks break at once, 6 ticks apart).
-const BREAK_PAUSE := 0.25
 ## Creative: a block still cracks and crumbles as you break it, just quickly
 ## (about a quarter of a second each, holding the button).
-const CREATIVE_BREAK_TIME := 0.15
 ## Breaking a rock on the ground by hand (a pickaxe is quicker).
-const ROCK_HAND_TIME := 1.2
-const CREATIVE_BREAK_PAUSE := 0.1
 const DOUBLE_TAP := 0.3
-const TREE_HIT_TIME := 0.75
 
 @onready var world: World = $World
 @onready var player: Player = $Player
@@ -590,44 +585,63 @@ func _update_hold(delta: float) -> void:
 	var key := ""
 	var needed := -1.0
 	var ground_material := &""
+	# Minecraft's slowdowns: 5x in the air, 5x more with your head under water.
+	var slowed := 1.0
+	if not player.is_on_floor() and not player.flying:
+		slowed *= 5.0
+	if _underwater:
+		slowed *= 5.0
 	match kind:
 		"plant":
 			# Grass and flowers break at a touch, like Minecraft.
 			key = "plant:%s" % hit["plant"]
-			needed = 0.05
+			needed = 0.0
+			if Game.is_creative() and Game.held_info().get("kind") == "sword":
+				needed = -1.0
 		"tree":
 			var tree := world.tree_from_hit(hit)
 			key = "tree:%s" % tree[0].trees[tree[1]]["key"]
-			needed = TREE_HIT_TIME if Game.chops_needed() > 0 else 0.6
+			# Like a log (hardness 2): each swing with an axe takes as long as
+			# breaking one log block would.
+			needed = Game.break_seconds(2.0, "axe", 0, slowed)
+			if Game.chops_needed() <= 0 and needed > 0.6:
+				needed = 0.6 # bare hands only shake it
 		"rock":
-			# Rocks on the ground break by hand, quicker with a pickaxe.
+			# Rocks on the ground: like stone, but they come away by hand too.
 			key = "rock:%s" % hit["position"].snapped(Vector3.ONE * 0.5)
-			var with_pick := Game.mine_time(&"stone")
-			needed = with_pick if with_pick >= 0.0 else ROCK_HAND_TIME
+			needed = Game.break_seconds(1.5, "pickaxe", 0, slowed)
 		"build":
 			var cell := _hit_cell(hit, kind)
 			key = "build:%s" % cell
-			needed = Game.build_break_time()
+			needed = Game.build_break_time(world.build.item_at(cell), slowed)
 		"ground":
 			var cell := _hit_cell(hit, kind)
 			ground_material = world.ground_material(Vector3(cell) + Vector3(0.5, 0.5, 0.5))
+			var block := world.block_at(cell)
+			var grass := block in [TerrainGenerator.Block.GRASS, TerrainGenerator.Block.GRASS_GRAZED, TerrainGenerator.Block.GRASS_BALD]
 			key = "ground:%s" % cell
-			needed = Game.mine_time(ground_material)
+			needed = Game.mine_time(ground_material, grass, slowed)
 	if key != _hold["key"]:
 		_hold["key"] = key
 		_hold["progress"] = 0.0
 		_hold["warned"] = false
-	if Game.is_creative() and needed >= 0.0 and key != "":
-		# Creative: everything breaks fast, trees too, but you still see it crack.
-		needed = minf(needed, CREATIVE_BREAK_TIME)
 	if needed < 0.0:
 		_show_progress(-1.0)
-		if kind == "ground" and not _hold.get("warned", false):
+		if kind == "ground" and ground_material == &"bedrock" and not _hold.get("warned", false):
 			_hold["warned"] = true
 			hud.show_toast(_cant_mine_text(ground_material))
 		return
+	if needed <= 0.0:
+		# Breaks at once. Creative waits 6 ticks before the next one, like
+		# Minecraft; instant blocks in survival only wait a tick.
+		_hold["progress"] = 0.0
+		_hold["pause"] = Game.BREAK_DELAY if Game.is_creative() else Game.TICK
+		_crack.visible = false
+		_show_progress(-1.0)
+		_break(hit, kind, ground_material)
+		return
 	_hold["progress"] += delta / needed
-	# The quiet, low tapping while you break something, every 0.2 s.
+	# The quiet, low tapping while you break something, every 4 ticks.
 	_hold["tick"] = _hold.get("tick", 0.0) - delta
 	if _hold["tick"] <= 0.0 and kind == "rock":
 		_hold["tick"] = 0.2
@@ -641,7 +655,7 @@ func _update_hold(delta: float) -> void:
 	_show_crack(hit, kind, _hold["progress"])
 	if _hold["progress"] >= 1.0:
 		_hold["progress"] = 0.0
-		_hold["pause"] = CREATIVE_BREAK_PAUSE if Game.is_creative() else BREAK_PAUSE
+		_hold["pause"] = Game.BREAK_DELAY
 		_crack.visible = false
 		_break(hit, kind, ground_material)
 
@@ -658,11 +672,11 @@ func _cant_mine_text(material: StringName) -> String:
 		&"bedrock":
 			return "This is the bottom of the world."
 		&"stone", &"coal":
-			return "You need a pickaxe for %s. Make one from wood and sticks." % Items.display_name(material).to_lower()
+			return "%s drops nothing without a pickaxe. Make one from wood and sticks." % Items.display_name(material)
 		&"copper_ore", &"iron_ore":
-			return "%s needs a stone pickaxe or better." % Items.display_name(material)
+			return "%s drops nothing without a stone pickaxe or better." % Items.display_name(material)
 		&"gold_ore":
-			return "Gold ore needs an iron pickaxe."
+			return "Gold ore drops nothing without an iron pickaxe."
 	return "That's too hard to dig."
 
 
@@ -705,14 +719,20 @@ func _break(hit: Dictionary, kind: String, material: StringName) -> void:
 			# An open door gives back a door.
 			if item != &"":
 				item = StringName(Blocks.furniture().get(String(item), {}).get("drops", item))
-			if item != &"" and not Game.is_creative():
+			var harvest := Game.can_harvest(int(Game.build_break_info(item)[2])) if item != &"" else false
+			if item != &"" and not Game.is_creative() and not harvest:
+				hud.show_toast("That needs a pickaxe to come away in one piece.")
+			if item != &"" and not Game.is_creative() and harvest:
 				# You get the piece itself back, ready to place again.
 				world.drop_items({ item: 1 }, Vector3(cell) + Vector3(0.5, 0.5, 0.5), player.global_position, 0.3)
 		"ground":
 			# One block at a time; it drops itself, like Minecraft.
 			# Ore comes out as a whole vein: every touching block of the same ore.
 			var cell := _hit_cell(hit, kind)
-			var vein := world.ore_vein(cell)
+			var drops := Game.mine_drops(material)
+			var vein: Array = world.ore_vein(cell) if drops else [cell]
+			if not drops and not Game.is_creative():
+				hud.show_toast(_cant_mine_text(material))
 			var group := Sound.group_for_block(world.block_at(cell))
 			var block_item: StringName = TerrainGenerator.BLOCK_ITEMS.get(world.block_at(cell), &"")
 			var broke := 0
@@ -723,7 +743,7 @@ func _break(hit: Dictionary, kind: String, material: StringName) -> void:
 				broke += 1
 				if broke <= 6:
 					Debris.burst(world, center, block_item if block_item != &"" else material, 16 if broke == 1 else 8)
-				if not Game.is_creative() and material != &"":
+				if drops and not Game.is_creative() and material != &"":
 					world.spawn_pickup(material, center, Vector3(randf_range(-0.8, 0.8), 2.2, randf_range(-0.8, 0.8)))
 			if broke == 0:
 				return
@@ -1044,21 +1064,17 @@ func _exit_tree() -> void:
 		_muffle_index = -1
 
 
-# ------------------------------------------------------- placing in a line
+# ------------------------------------------------------- placing, held
 
-## Placing the Minecraft way when you keep going. Holding place (LT) puts a
-## block every 4 ticks (0.2 s), and only against faces that point the same
-## way as the first one, the way Bedrock locks held placing. On top of that,
-## the line you started keeps growing from the block you just placed: fly up
-## looking down and each new block goes under your feet; walk backwards off an
-## edge and the bridge grows behind you. So a fast pillar or bridge never puts
-## a block on the side of the last one, or anywhere else.
-## Quick taps on the screen chain the same way.
-const LINE_MIN_GAP := 0.1     # a held line can grow this fast (fast flying)
-const TAP_CHAIN_WINDOW := 0.6 # taps this close together carry on the line
-const LINE_AIM_CONE := 0.55   # how far off (radians) you can look from the next cell
-
-var _line := {}   # cell, dir, item, top, time
+## Placing exactly the Minecraft way:
+## - One tap (or one press of LT) puts down one block, on the face of the
+##   block you're aiming at, and nothing else.
+## - Keep holding LT and it places again every 4 ticks (0.2 s), each time on
+##   whatever face you're aiming at then, and only if you're aiming at a
+##   block. Nothing is ever placed on its own or where you aren't looking.
+## - Like Bedrock, a held run only goes on faces pointing the same way as the
+##   first one, so a pillar or bridge doesn't spill onto the sides.
+var _line := {}   # cell, dir, item, top, time (the first block of a held run)
 
 
 func _note_placed(cell: Vector3i, dir: Vector3i, item: StringName, top: bool) -> void:
@@ -1071,81 +1087,24 @@ func _note_placed(cell: Vector3i, dir: Vector3i, item: StringName, top: bool) ->
 	_use_timer = USE_REPEAT
 
 
-func _line_age() -> float:
-	return Time.get_ticks_msec() / 1000.0 - float(_line.get("time", -100.0))
-
-
 ## Held place, each frame.
 func _held_place(hit: Dictionary) -> void:
+	if _use_timer > 0.0:
+		return
+	_use_timer = USE_REPEAT
 	if _line.is_empty():
-		# Nothing placed yet (say you started on air): try again at Minecraft's rate.
-		if _use_timer <= 0.0:
-			_use_timer = USE_REPEAT
-			_use(hit)
+		# Nothing placed yet (say you started on air): use whatever you aim at.
+		_use(hit)
 		return
 	if Game.held() != _line["item"]:
 		_line = {}
 		return
-	# The line grows as soon as there's room for the next block.
-	if _line_age() >= LINE_MIN_GAP and _extend_line(hit):
-		return
-	if _use_timer > 0.0:
-		return
-	_use_timer = USE_REPEAT
-	# Otherwise, like Bedrock: only against faces pointing the same way.
 	var kind := _kind(hit)
 	if kind in ["ground", "build"] and _face(hit) == _line["dir"]:
 		_use(hit)
 
 
-## A tap: carries on a line you're building fast, otherwise a normal tap.
+## A tap on the screen: one use, exactly where you aim.
 func _tap_place(hit: Dictionary) -> void:
-	var chaining: bool = not _line.is_empty() and _line_age() < TAP_CHAIN_WINDOW and Game.held() == _line["item"]
-	if chaining:
-		var kind := _kind(hit)
-		var aimed_same_way: bool = kind in ["ground", "build"] and _face(hit) == _line["dir"] \
-				and _place_cell(hit, kind) != _line["cell"]
-		# Hitting the side of the block you just put down, or open air, while
-		# racing along: the block goes on the end of the line instead.
-		if not aimed_same_way and _extend_line(hit):
-			return
-	elif _line_age() >= TAP_CHAIN_WINDOW:
-		_line = {}
+	_line = {}
 	_use(hit)
-
-
-## Puts the next block on the end of the line, if it's free, in reach and
-## roughly where you're looking. Returns true if it did.
-func _extend_line(hit: Dictionary) -> bool:
-	var last: Vector3i = _line["cell"]
-	if not world.is_solid_cell(last) and not world.build.has_piece(last):
-		_line = {} # the line was broken
-		return false
-	var next: Vector3i = last + (_line["dir"] as Vector3i)
-	if not _cell_free(next, 1):
-		return false
-	if _last_ray.is_empty():
-		return false
-	var eye: Vector3 = _last_ray[3]
-	var reach: float = _last_ray[4]
-	var centre := Vector3(next) + Vector3(0.5, 0.5, 0.5)
-	if eye.distance_to(centre) > reach + 0.5:
-		return false
-	# Don't jump to the line when you're plainly looking somewhere else.
-	var to := (centre - (_last_ray[0] as Vector3)).normalized()
-	if not hit.is_empty() and _kind(hit) in ["ground", "build"]:
-		var aimed := _hit_cell(hit, _kind(hit))
-		if aimed != last and aimed != next and (_last_ray[1] as Vector3).angle_to(to) > LINE_AIM_CONE:
-			return false
-	elif (_last_ray[1] as Vector3).angle_to(to) > LINE_AIM_CONE * 1.6:
-		return false
-	var item: StringName = _line["item"]
-	var ok := false
-	match Game.held_info().get("kind", ""):
-		"block":
-			ok = _place_block_at(next, item)
-		"piece":
-			ok = _place_piece_at(next, item, _line["top"])
-	if ok:
-		_note_placed(next, _line["dir"], item, _line["top"])
-	return ok

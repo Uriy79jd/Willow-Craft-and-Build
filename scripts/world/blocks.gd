@@ -42,7 +42,10 @@ static func furniture() -> Dictionary:
 static func boxes(item: Dictionary, shape := "") -> Array:
 	var raw: Array
 	var default_material := ""
-	if item["kind"] == "piece":
+	if item["kind"] == "piece" and shape.begins_with("thin_"):
+		raw = thin_boxes(data()["pieces"][item["piece"]]["boxes"][0][0][2], int(shape.substr(5)))
+		default_material = item["material"]
+	elif item["kind"] == "piece":
 		raw = data()["pieces"][shape if shape != "" else item["piece"]]["boxes"]
 		default_material = item["material"]
 	else:
@@ -58,6 +61,29 @@ static func boxes(item: Dictionary, shape := "") -> Array:
 		elif key == "$door":
 			key = DOOR_PAINT
 		out.append([Vector3(b[0][0], b[0][1], b[0][2]), Vector3(b[1][0], b[1][1], b[1][2]), key])
+	return out
+
+
+## Thin walls and panes join up like Minecraft's glass panes: a post in the
+## middle with an arm out to each side that meets something. `mask` is in
+## world directions: 1 north (-Z), 2 east (+X), 4 south (+Z), 8 west (-X).
+const THIN_PIECES := ["wall", "pane"]
+
+static func is_thin(item_id: StringName) -> bool:
+	var item := Items.get_item(item_id)
+	return item.get("kind") == "piece" and item.get("piece") in THIN_PIECES
+
+
+static func thin_boxes(t: float, mask: int) -> Array:
+	var h := t * 0.5
+	var x0 := -0.5 if mask & 8 else -h
+	var x1 := 0.5 if mask & 2 else h
+	var out := [[[x1 - x0, 1.0, t], [(x0 + x1) * 0.5, 0.5, 0.0]]]
+	var arm := 0.5 - h
+	if mask & 1:
+		out.append([[t, 1.0, arm], [0.0, 0.5, -h - arm * 0.5]])
+	if mask & 4:
+		out.append([[t, 1.0, arm], [0.0, 0.5, h + arm * 0.5]])
 	return out
 
 

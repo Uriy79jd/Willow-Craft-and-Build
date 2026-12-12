@@ -6,6 +6,8 @@ extends Node
 var _fails := 0
 
 
+const USE_REPEAT_FOR_TEST := 0.2
+
 func _ready() -> void:
 	_run.call_deferred()
 
@@ -168,7 +170,9 @@ func _run() -> void:
 	# Put a soil block back in the hole.
 	_check(world.set_block(cell, TerrainGenerator.Block.DIRT) == TerrainGenerator.Block.AIR and world.block_at(cell) == TerrainGenerator.Block.DIRT, "a soil block can be placed back")
 	_check(Items.is_placeable(&"soil"), "soil is a placeable block")
-	_check(game.mine_time(&"soil") >= 0.9, "breaking soil by hand takes about a second (%.2f s)" % game.mine_time(&"soil"))
+	_check(is_equal_approx(game.mine_time(&"soil"), 0.75), "dirt by hand takes 0.75 s, like Minecraft (%.2f s)" % game.mine_time(&"soil"))
+	_check(is_equal_approx(game.mine_time(&"soil", true), 0.9), "a grass block by hand takes 0.9 s, like Minecraft (%.2f s)" % game.mine_time(&"soil", true))
+	_check(is_equal_approx(game.mine_time(&"soil", false, 5.0), 3.75), "breaking in mid-air is 5 times slower (%.2f s)" % game.mine_time(&"soil", false, 5.0))
 
 	# Water: dig a hole next to the sea or a river and it fills.
 	var water_cell := _find_shore(world, player.global_position)
@@ -305,13 +309,14 @@ func _run() -> void:
 		world.set_block(c, TerrainGenerator.Block.IRON)
 	_check(world.ore_vein(v0).size() >= 4, "touching iron blocks count as one vein (%d)" % world.ore_vein(v0).size())
 
-	# Mining stone needs a pickaxe.
-	_check(game.mine_time(&"stone") < 0.0, "stone can't be mined by hand")
+	# Stone breaks slowly by hand and drops nothing, like Minecraft.
+	_check(is_equal_approx(game.mine_time(&"stone"), 7.5) and not game.mine_drops(&"stone"), "stone by hand takes 7.5 s and drops nothing (%.2f s)" % game.mine_time(&"stone"))
 	game.add_item(&"wood_pickaxe", 1)
 	game.set_slot(0, &"wood_pickaxe")
 	game.select_slot(0)
-	_check(game.mine_time(&"stone") > 0.0, "a wooden pickaxe mines stone")
-	_check(game.mine_time(&"iron_ore") < 0.0, "iron needs a better pickaxe")
+	_check(is_equal_approx(game.mine_time(&"stone"), 1.15) and game.mine_drops(&"stone"), "a wooden pickaxe mines stone in 1.15 s (%.2f s)" % game.mine_time(&"stone"))
+	_check(is_equal_approx(game.mine_time(&"iron_ore"), 7.5) and not game.mine_drops(&"iron_ore"), "iron ore needs a stone pickaxe to drop (%.2f s)" % game.mine_time(&"iron_ore"))
+	_check(is_equal_approx(game.build_break_time(&"planks_block"), 3.0), "planks by hand take 3 s, like Minecraft (%.2f s)" % game.build_break_time(&"planks_block"))
 
 	# Place a block in creative.
 	game.set_mode(game.Mode.CREATIVE)
@@ -345,19 +350,17 @@ func _run() -> void:
 	var placed := world.build.cells.size() > 0
 	_check(placed, "placing a brick block works")
 
-	# Creative breaking is quick but still shows the block cracking.
+	# Creative breaking is instant, like Minecraft.
 	if placed:
 		var before_count: int = world.build.cells.size()
 		var aim: Dictionary = main._ray_from_center()
 		if main._kind(aim) == "build":
 			main._hold = { "source": "pad", "key": "", "progress": 0.0 }
-			main._update_hold(0.05)
-			var cracked: bool = main._crack.visible
-			for i in 12:
-				main._update_hold(0.016)
+			main._update_hold(0.016)
+			_check(world.build.cells.size() == before_count - 1, "in creative a block breaks the moment you press, like Minecraft")
+			main._update_hold(0.016)
+			_check(main._hold.get("pause", 0.0) > 0.2, "and the next one waits 0.3 s while you hold")
 			main._end_hold()
-			_check(cracked, "in creative a block still shows its crack while breaking")
-			_check(world.build.cells.size() == before_count - 1, "in creative a block breaks in a moment")
 	_check(game.chops_needed() == 1, "in creative one hit knocks a tree down, even without an axe")
 	_check(main.USE_REPEAT <= 0.21, "holding Use places a block every 0.2 s, like Minecraft")
 	# Placing the Minecraft way: a corner hit never goes diagonal; slabs go in
@@ -665,57 +668,66 @@ func _check_line_placing_and_steps(main: Node, world: World, player: Player, gam
 	var h := world.top_at(feet.x, feet.z) + 30
 	var base := Vector3i(feet.x, h, feet.z)
 
-	# Pillaring: fly up looking down with place held; each block goes under you.
+	# Placing, the Minecraft way: one tap is one block on the face you aim at;
+	# holding repeats every 0.2 s, only on faces pointing the same way.
 	world.build.place(base, &"concrete_block", 0)
 	game.set_slot(0, &"stone_bricks_block")
 	game.select_slot(0)
 	player.flying = true
-	player.global_position = Vector3(base) + Vector3(0.5, 1.02, 0.5)
-	main.camera.pitch = -1.45
-	await get_tree().process_frame
+	player.velocity = Vector3.ZERO
+	player.global_position = Vector3(base) + Vector3(0.5, -1.1, -3.5)
+	main.camera.pitch = 0.0
+	var hit: Dictionary = {}
+	for yaw in [0.0, PI, PI * 0.5, -PI * 0.5]:
+		main.camera.yaw = yaw
+		for i in 4:
+			await get_tree().physics_frame
+			await get_tree().process_frame
+		hit = main._ray_from_center()
+		if main._kind(hit) == "build":
+			break
+	print("  (placing test: camera at %s looking %s)" % [main.camera.global_position, -main.camera.global_basis.z])
+	var count_before: int = world.build.cells.size()
 	main._line = {}
-	main._place_piece({ "position": Vector3(base) + Vector3(0.5, 1.0, 0.5), "normal": Vector3.UP }, "build", &"stone_bricks_block")
-	_check(not main._line.is_empty() or world.build.item_at(base + Vector3i.UP) == &"", "(first block waits until you're off it)")
-	# Rise and let the held line do the rest.
-	var placed := 0
-	main._line = { "cell": base, "dir": Vector3i.UP, "item": &"stone_bricks_block", "top": false, "time": 0.0 }
-	for i in 6:
-		player.global_position = Vector3(base) + Vector3(0.5, 2.05 + i, 0.5)
-		await get_tree().physics_frame
-		await get_tree().process_frame
-		var hit: Dictionary = main._ray_from_center()
-		main._line["time"] = 0.0
-		if main._extend_line(hit):
-			placed += 1
-	_check(placed == 6, "flying up with place held builds a pillar under you (%d of 6)" % placed)
-	var straight := true
-	for i in range(1, 7):
-		straight = straight and world.build.item_at(base + Vector3i.UP * i) == &"stone_bricks_block"
-	_check(straight, "every block of the pillar is on top of the last, none to the side")
-
-	# Bridging: walking back off the edge, the line keeps going the same way.
-	var bridge_base := base + Vector3i(4, 0, 0)
-	world.build.place(bridge_base, &"concrete_block", 0)
-	main._line = { "cell": bridge_base, "dir": Vector3i(0, 0, -1), "item": &"stone_bricks_block", "top": false, "time": 0.0 }
-	var bridged := 0
-	for i in 5:
-		player.global_position = Vector3(bridge_base) + Vector3(0.5, 1.02, 0.5 - i)
-		main.camera.yaw = 0.0
-		main.camera.pitch = -1.1
-		await get_tree().physics_frame
-		await get_tree().process_frame
-		main._line["time"] = 0.0
-		if main._extend_line(main._ray_from_center()):
-			bridged += 1
-	_check(bridged >= 4 and world.build.item_at(bridge_base + Vector3i(0, 0, -1)) == &"stone_bricks_block" and world.build.item_at(bridge_base + Vector3i(0, 1, -1)) == &"", "bridging backwards keeps placing in a straight line (%d)" % bridged)
-	# Looking far away, the line doesn't jump there.
-	main.camera.pitch = 0.6
-	main.camera.yaw = 2.0
+	main._use_timer = 0.0
+	_check(main._kind(hit) == "build", "aiming straight at a block (%s, %s)" % [main._kind(hit), hit.get("position", "none")])
+	var face: Vector3i = main._face(hit) if not hit.is_empty() else Vector3i(0, 0, -1)
+	main._tap_place(hit)
+	_check(world.build.cells.size() == count_before + 1 and world.build.item_at(base + face) == &"stone_bricks_block", "one tap places exactly one block, on the face you aim at")
+	await get_tree().physics_frame
+	main._use_timer = USE_REPEAT_FOR_TEST
+	main._held_place(main._ray_from_center())
+	_check(world.build.cells.size() == count_before + 1, "holding place waits 0.2 s before the next block")
+	main._use_timer = 0.0
+	main._held_place(main._ray_from_center())
+	_check(world.build.cells.size() == count_before + 2 and world.build.item_at(base + face * 2) == &"stone_bricks_block", "after 0.2 s held, the next block goes on the same face")
+	await get_tree().physics_frame
+	var side_hit: Dictionary = main._ray_from_center().duplicate()
+	if not side_hit.is_empty():
+		side_hit["normal"] = Vector3.UP if face.y == 0 else Vector3.RIGHT
+	main._use_timer = 0.0
+	if not side_hit.is_empty():
+		main._held_place(side_hit)
+	_check(world.build.cells.size() == count_before + 2, "a held run only places on faces pointing the same way")
+	main.camera.pitch = 1.2
 	await get_tree().process_frame
-	main._line["time"] = 0.0
-	_check(not main._extend_line(main._ray_from_center()), "looking away stops the line")
+	main._use_timer = 0.0
+	main._held_place(main._ray_from_center())
+	main._tap_place({})
+	_check(world.build.cells.size() == count_before + 2, "aiming at the sky places nothing")
 	main._line = {}
 	player.flying = false
+
+	# Thin walls and panes join up like Minecraft's glass panes.
+	var tw := base + Vector3i(-6, 0, 0)
+	world.build.place(tw, &"glass_clear_pane", 0)
+	world.build.place(tw + Vector3i(-1, 0, 0), &"glass_clear_pane", 0)
+	world.build.place(tw + Vector3i(0, 0, 1), &"glass_clear_pane", 1)
+	_check(world.build.thin_shape(tw, 0)[0] == "thin_12", "a pane in a corner joins the panes on both sides (%s)" % world.build.thin_shape(tw, 0)[0])
+	var dw := base + Vector3i(-6, 0, -4)
+	world.build.place(dw, &"drywall_wall", 0)
+	world.build.place(dw + Vector3i(0, 0, -1), &"brick_block", 0)
+	_check(world.build.thin_shape(dw, 0) == ["", 1], "a thin drywall wall turns to meet a brick block beside it")
 
 	# Steps: walk up slabs and stairs without stopping or jumping.
 	var sx := feet.x + 10
