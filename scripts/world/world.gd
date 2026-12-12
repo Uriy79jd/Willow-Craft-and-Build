@@ -1,7 +1,8 @@
 class_name World
 extends Node3D
-## The open world: streams 3D terrain chunks in and out around the player,
-## keeps track of digging, chopped trees and building, and spawns item drops.
+## The open world: streams chunks of blocks in and out around the player,
+## keeps track of dug and placed blocks, flowing water, chopped trees and
+## building, and spawns item drops.
 
 signal chunk_loaded(coord: Vector3i)
 
@@ -20,10 +21,18 @@ var _versions: Dictionary = {}     # Vector3i -> int, bumped by edits
 var _jobs: Dictionary = {}         # task id -> [coord, version]
 var _results: Array = []
 var _results_lock := Mutex.new()
-## Dug and filled ground: chunk coord -> { sample Vector3i -> density }.
+## Dug and placed blocks: chunk coord -> { cell Vector3i -> block id }.
+## Water that flowed somewhere new: chunk coord -> { cell -> water level }.
 ## Never changed in place: an edit swaps in copies, so worker threads can keep
 ## reading the old snapshot safely.
 var _edits: Dictionary = {}
+var _water: Dictionary = {}
+## Water cells to look at on the next water tick, and chunks whose water to redraw.
+var _water_active: Dictionary = {}
+var _water_dirty: Dictionary = {}
+var _water_timer := 0.0
+var _tops: Dictionary = {}          # Vector2i -> int, column tops (main thread)
+var _chunk_tops: Dictionary = {}    # Vector2i -> PackedInt32Array
 var _column_layers: Dictionary = {} # Vector2i -> Vector2i(lowest, highest) surface layer
 var _removed_trees: Dictionary = {}
 var _last_center := Vector3i(1 << 20, 0, 0)
@@ -48,7 +57,7 @@ func generate_now(center: Vector3, radius := 1) -> void:
 	var c := chunk_coord(center)
 	for coord in _wanted_coords(c, radius):
 		if not _chunks.has(coord):
-			_apply_result(coord, generator.generate_chunk(coord, _edits))
+			_apply_result(coord, generator.generate_chunk(coord, _edits, _water))
 
 
 func loaded_chunk_count() -> int:
@@ -63,20 +72,31 @@ func ground_y(pos: Vector3, max_drop := 80.0) -> float:
 	var hit := space.intersect_ray(query)
 	if not hit.is_empty():
 		return (hit["position"] as Vector3).y
-	return minf(generator.base_height(pos.x, pos.z), pos.y - max_drop)
+	return minf(top_at(floori(pos.x), floori(pos.z)) + 1.0, pos.y - max_drop)
 
 
-## True where a point is under the sea, a lake or a river.
+## True where a point is in water: the sea, a lake, a river or flowing water.
 func is_water(pos: Vector3) -> bool:
-	if pos.y >= TerrainGenerator.SEA_LEVEL:
+	var cell := Vector3i(floori(pos.x), floori(pos.y), floori(pos.z))
+	var level := water_at(cell)
+	if level <= 0:
 		return false
-	var floor_y := generator.base_height(pos.x, pos.z)
-	return floor_y < TerrainGenerator.SEA_LEVEL + 0.3 and pos.y > floor_y - 0.5
+	# Only below the water's surface in that block.
+	return water_at(cell + Vector3i.UP) > 0 or pos.y - cell.y < TerrainGenerator.water_height(level)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	_collect_finished_jobs()
 	_apply_results()
+	_fall_timer += delta
+	if _fall_timer >= FALL_TICK:
+		_fall_timer = 0.0
+		_tick_falling()
+	_water_timer += delta
+	if _water_timer >= WATER_TICK:
+		_water_timer = 0.0
+		_tick_water()
+	_redraw_water()
 	if focus != null:
 		_stream_around(chunk_coord(focus.global_position))
 
@@ -143,10 +163,11 @@ func _is_pending(coord: Vector3i) -> bool:
 
 func _request(coord: Vector3i, high_priority := false) -> void:
 	var version: int = _versions.get(coord, 0)
-	var edits := _edits # frozen snapshot: edits always replace the dictionary
+	var edits := _edits # frozen snapshots: edits always replace the dictionary
+	var water := _water
 	var gen := generator
 	var task := func() -> void:
-		var data := gen.generate_chunk(coord, edits)
+		var data := gen.generate_chunk(coord, edits, water)
 		data["version"] = version
 		_results_lock.lock()
 		if high_priority:
@@ -186,6 +207,11 @@ func _apply_result(coord: Vector3i, data: Dictionary) -> void:
 		add_child(chunk)
 		_chunks[coord] = chunk
 	chunk.apply(data, _removed_trees)
+	# Water may have flowed on since this was started; draw it as it is now.
+	for dz in range(-1, 2):
+		for dx in range(-1, 2):
+			if _water.has(coord + Vector3i(dx, 0, dz)):
+				_water_dirty[coord] = true
 	chunk_loaded.emit(coord)
 
 
@@ -199,84 +225,285 @@ func _exit_tree() -> void:
 	wait_for_jobs()
 
 
-# ---------------------------------------------------------------- digging
+# ---------------------------------------------------------------- blocks
 
-## What the ground is made of at a point: soil near the top, stone below,
-## ore where there's a vein, and bedrock at the very bottom.
-func ground_material(pos: Vector3) -> StringName:
-	if pos.y <= TerrainGenerator.WORLD_BOTTOM + 1.5:
-		return &"bedrock"
-	var surface := generator.base_height(pos.x, pos.z)
-	var depth := surface - pos.y
-	if depth < 2.8:
-		return &"sand" if surface < TerrainGenerator.SEA_LEVEL + 1.6 else &"soil"
-	var ore := generator.ore_at(pos)
-	if ore != TerrainGenerator.Ore.NONE:
-		return TerrainGenerator.ORE_ITEMS[ore]
-	return &"stone"
+const Block := TerrainGenerator.Block
+const WATER_TICK := 0.25
+## Most water cells looked at per tick (the rest wait for the next one).
+const WATER_BUDGET := 500
 
 
-## Density of the ground at a sample, with edits.
-func density_at(sample: Vector3i) -> float:
-	var owner := Vector3i(floori(float(sample.x) / N), floori(float(sample.y) / N), floori(float(sample.z) / N))
-	var chunk_edits: Dictionary = _edits.get(owner, {})
-	if chunk_edits.has(sample):
-		return chunk_edits[sample]
-	return generator.base_density(sample.y, generator.base_height(sample.x, sample.z))
+## The untouched top block of a column (cached).
+func top_at(x: int, z: int) -> int:
+	var key := Vector2i(x, z)
+	var t: Variant = _tops.get(key)
+	if t == null:
+		if _tops.size() > 200000:
+			_tops.clear()
+		t = generator.column_top(x, z)
+		_tops[key] = t
+	return t
+
+
+func cell_of(pos: Vector3) -> Vector3i:
+	return Vector3i(floori(pos.x), floori(pos.y), floori(pos.z))
+
+
+## The block in a cell, with digging and building.
+func block_at(cell: Vector3i) -> int:
+	var e := TerrainGenerator.edited_block(_edits, cell)
+	if e >= 0:
+		return e
+	var top := top_at(cell.x, cell.z)
+	if cell.y > top:
+		return Block.AIR
+	var steep := 0
+	for o: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+		steep = maxi(steep, absi(top_at(cell.x + o.x, cell.z + o.y) - top))
+	return generator.base_block(cell.x, cell.y, cell.z, top, steep)
+
+
+func is_solid_cell(cell: Vector3i) -> bool:
+	var e := TerrainGenerator.edited_block(_edits, cell)
+	if e >= 0:
+		return e != Block.AIR
+	return cell.y <= top_at(cell.x, cell.z)
 
 
 func is_solid(pos: Vector3) -> bool:
-	return density_at(Vector3i(roundi(pos.x), roundi(pos.y), roundi(pos.z))) > 0.0
+	return is_solid_cell(cell_of(pos))
 
 
-## Carves a round hole (dig) or adds a round lump of soil (fill).
-## Returns how many 1 m samples changed between solid and air.
-func edit_ground(center: Vector3, radius: float, fill: bool) -> int:
-	var r := ceili(radius) + 1
-	var c := Vector3i(roundi(center.x), roundi(center.y), roundi(center.z))
+## What the ground is made of at a point, as the item it drops: soil, sand,
+## stone, an ore, or bedrock at the very bottom. "" in the air.
+func ground_material(pos: Vector3) -> StringName:
+	return TerrainGenerator.BLOCK_ITEMS.get(block_at(cell_of(pos)), &"")
+
+
+## Puts a block in a cell (Block.AIR digs it out). Returns the block that was
+## there before, or -1 if nothing changed.
+func set_block(cell: Vector3i, block: int) -> int:
+	if cell.y <= TerrainGenerator.WORLD_BOTTOM and block == Block.AIR:
+		return -1 # bedrock can't be dug
+	var old := block_at(cell)
+	if old == block:
+		return -1
+	var owner := chunk_coord(Vector3(cell))
 	var new_edits := _edits.duplicate()
-	var copied := {}
-	var changed := 0
-	var touched_samples: Array[Vector3i] = []
-	for z in range(c.z - r, c.z + r + 1):
-		for y in range(c.y - r, c.y + r + 1):
-			if y <= TerrainGenerator.WORLD_BOTTOM:
-				continue # bedrock can't be dug
-			for x in range(c.x - r, c.x + r + 1):
-				var sample := Vector3i(x, y, z)
-				var dist := Vector3(sample).distance_to(center)
-				var old := density_at(sample)
-				var value := maxf(old, radius - dist) if fill else minf(old, dist - radius)
-				value = clampf(value, -4.0, 4.0)
-				if is_equal_approx(value, clampf(old, -4.0, 4.0)):
-					continue
-				if (old > 0.0) != (value > 0.0):
-					changed += 1
-				var owner := Vector3i(floori(float(x) / N), floori(float(y) / N), floori(float(z) / N))
-				if not copied.has(owner):
-					new_edits[owner] = (new_edits.get(owner, {}) as Dictionary).duplicate()
-					copied[owner] = true
-				(new_edits[owner] as Dictionary)[sample] = value
-				touched_samples.append(sample)
-	if touched_samples.is_empty():
-		return 0
+	var chunk_edits: Dictionary = (new_edits.get(owner, {}) as Dictionary).duplicate()
+	chunk_edits[cell] = block
+	new_edits[owner] = chunk_edits
 	_edits = new_edits
-	_rebuild_around(touched_samples)
-	return changed
+	# A block placed into water pushes the water out.
+	if block != Block.AIR:
+		_set_water(cell, 0)
+	_wake_water(cell)
+	_rebuild_around([cell])
+	if old != Block.AIR and block == Block.AIR:
+		_fell_trees_on(cell)
+		# Sand resting on this block loses its support and falls.
+		_queue_fall(cell + Vector3i.UP)
+	elif block in FALLING_BLOCKS:
+		_queue_fall(cell)
+	return old
 
 
-func _rebuild_around(samples: Array[Vector3i]) -> void:
-	# A chunk reads samples from one metre before its edges to two after,
-	# so neighbours rebuild too.
+# --------------------------------------------------------- falling sand
+
+## Loose blocks that fall when nothing holds them up, like sand in Minecraft.
+## Soil and stone stay where they are, the same as Minecraft's dirt.
+const FALLING_BLOCKS := [Block.SAND]
+const FALL_TICK := 0.06
+var _falling: Dictionary = {}
+var _fall_timer := 0.0
+
+
+func _queue_fall(cell: Vector3i) -> void:
+	if block_at(cell) in FALLING_BLOCKS:
+		_falling[cell] = true
+
+
+## Moves every unsupported loose block down by one cell. A column of sand
+## comes down together, the bottom block first.
+func _tick_falling() -> void:
+	if _falling.is_empty():
+		return
+	var cells: Array = _falling.keys()
+	_falling.clear()
+	cells.sort_custom(func(a: Vector3i, b: Vector3i) -> bool: return a.y < b.y)
+	for cell: Vector3i in cells:
+		var block := block_at(cell)
+		if not block in FALLING_BLOCKS:
+			continue
+		var below := cell + Vector3i.DOWN
+		if is_solid_cell(below) or build.item_at(below) != &"":
+			continue
+		# set_block queues the block above this one, so the column follows.
+		set_block(cell, Block.AIR)
+		set_block(below, block)
+
+
+# --------------------------------------------------------- ore veins
+
+## Every ore block of the same kind joined to this one (sides, edges and
+## corners), including this one. Breaking one ore takes the whole vein.
+func ore_vein(cell: Vector3i, limit := 64) -> Array[Vector3i]:
+	var kind := block_at(cell)
+	var found: Array[Vector3i] = [cell]
+	if not kind in [Block.COAL, Block.COPPER, Block.IRON, Block.GOLD]:
+		return found
+	var seen := { cell: true }
+	var queue: Array[Vector3i] = [cell]
+	while not queue.is_empty() and found.size() < limit:
+		var c: Vector3i = queue.pop_front()
+		for dz in range(-1, 2):
+			for dy in range(-1, 2):
+				for dx in range(-1, 2):
+					var n := c + Vector3i(dx, dy, dz)
+					if seen.has(n):
+						continue
+					seen[n] = true
+					if block_at(n) == kind and found.size() < limit:
+						found.append(n)
+						queue.append(n)
+	return found
+
+
+## Kept for older callers: digs (or fills) the one block at a point.
+func edit_ground(center: Vector3, _radius: float, fill: bool) -> int:
+	return 1 if set_block(cell_of(center), Block.DIRT if fill else Block.AIR) >= 0 else 0
+
+
+func _rebuild_around(cells: Array) -> void:
+	# A block's faces and soft shadows reach one cell into its neighbours.
 	var coords := {}
-	for s in samples:
-		for cz in range(ceili(float(s.z - N - 2) / N), floori(float(s.z + 1) / N) + 1):
-			for cy in range(ceili(float(s.y - N - 2) / N), floori(float(s.y + 1) / N) + 1):
-				for cx in range(ceili(float(s.x - N - 2) / N), floori(float(s.x + 1) / N) + 1):
-					coords[Vector3i(cx, cy, cz)] = true
+	for c: Vector3i in cells:
+		for dz in range(-1, 2):
+			for dy in range(-1, 2):
+				for dx in range(-1, 2):
+					coords[chunk_coord(Vector3(c + Vector3i(dx, dy, dz)))] = true
 	for coord: Vector3i in coords:
 		_versions[coord] = _versions.get(coord, 0) + 1
-		_request(coord, true)
+		if _chunks.has(coord) or Vector2(coord.x, coord.z).distance_to(Vector2(_last_center.x, _last_center.z)) <= view_radius:
+			_request(coord, true)
+
+
+## Trees standing on a block that was dug out come down, like after chopping.
+func _fell_trees_on(cell: Vector3i) -> void:
+	var chunk: TerrainChunk = _chunks.get(chunk_coord(Vector3(cell) + Vector3(0.5, 1.5, 0.5)))
+	if chunk == null:
+		return
+	for index in chunk.trees_on(cell):
+		var tree: Dictionary = chunk.trees[index]
+		tree["hits"] = 999
+		chop_tree(chunk, index, Vector3(cell) + Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)))
+
+
+# ----------------------------------------------------------------- water
+
+## Water level in a cell: 0 none, 1..7 flowing, 8 still (a source), 9 falling.
+func water_at(cell: Vector3i) -> int:
+	return TerrainGenerator.water_level(cell, top_at(cell.x, cell.z), _edits, _water)
+
+
+func _set_water(cell: Vector3i, level: int) -> void:
+	var owner := chunk_coord(Vector3(cell))
+	var base := 0
+	if TerrainGenerator.edited_block(_edits, cell) == Block.AIR or cell.y > top_at(cell.x, cell.z):
+		base = TerrainGenerator.base_water(cell.y, top_at(cell.x, cell.z))
+	var chunk_water: Dictionary = _water.get(owner, {})
+	if (chunk_water.get(cell, base) as int) == level:
+		return
+	var new_water := _water.duplicate()
+	chunk_water = chunk_water.duplicate()
+	if level == base:
+		chunk_water.erase(cell)
+	else:
+		chunk_water[cell] = level
+	if chunk_water.is_empty():
+		new_water.erase(owner)
+	else:
+		new_water[owner] = chunk_water
+	_water = new_water
+	for d in [Vector3i.ZERO, Vector3i.LEFT, Vector3i.RIGHT, Vector3i.FORWARD, Vector3i.BACK, Vector3i.DOWN]:
+		_water_dirty[chunk_coord(Vector3(cell + d))] = true
+
+
+func _wake_water(cell: Vector3i) -> void:
+	_water_active[cell] = true
+	for d in [Vector3i.LEFT, Vector3i.RIGHT, Vector3i.UP, Vector3i.DOWN, Vector3i.FORWARD, Vector3i.BACK]:
+		_water_active[cell + d] = true
+
+
+## One step of Minecraft-style water: it falls straight down, spreads up to
+## seven blocks across flat ground, dries up when its source is cut off, and
+## two still blocks side by side fill the gap between them for good.
+func _tick_water() -> void:
+	if _water_active.is_empty():
+		return
+	var cells: Array = _water_active.keys()
+	_water_active = {}
+	if cells.size() > WATER_BUDGET:
+		for c: Vector3i in cells.slice(WATER_BUDGET):
+			_water_active[c] = true
+		cells = cells.slice(0, WATER_BUDGET)
+	var changes := {}
+	for c: Vector3i in cells:
+		var want := _wanted_water(c)
+		if want != water_at(c):
+			changes[c] = want
+	for c: Vector3i in changes:
+		_set_water(c, changes[c])
+		_wake_water(c)
+
+
+func _wanted_water(c: Vector3i) -> int:
+	if is_solid_cell(c):
+		return 0
+	var here := water_at(c)
+	if here == TerrainGenerator.WATER_SOURCE:
+		return here
+	if water_at(c + Vector3i.UP) > 0:
+		return TerrainGenerator.WATER_FALLING
+	var below := c + Vector3i.DOWN
+	var resting := is_solid_cell(below) or water_at(below) == TerrainGenerator.WATER_SOURCE
+	var best := 0
+	var sources := 0
+	for d in [Vector3i.LEFT, Vector3i.RIGHT, Vector3i.FORWARD, Vector3i.BACK]:
+		var nb: Vector3i = c + d
+		var l := water_at(nb)
+		if l <= 0:
+			continue
+		if l == TerrainGenerator.WATER_SOURCE:
+			sources += 1
+		# Water only spreads sideways from where it rests on something.
+		var under: Vector3i = nb + Vector3i.DOWN
+		if not (is_solid_cell(under) or water_at(under) == TerrainGenerator.WATER_SOURCE):
+			continue
+		best = maxi(best, 7 if l >= TerrainGenerator.WATER_SOURCE else l - 1)
+	if sources >= 2 and resting:
+		return TerrainGenerator.WATER_SOURCE
+	return best
+
+
+func _redraw_water() -> void:
+	var done := 0
+	for coord: Vector3i in _water_dirty.keys():
+		_water_dirty.erase(coord)
+		var chunk: TerrainChunk = _chunks.get(coord)
+		if chunk == null:
+			continue
+		var column := Vector2i(coord.x, coord.z)
+		var tops: Variant = _chunk_tops.get(column)
+		if tops == null:
+			if _chunk_tops.size() > 400:
+				_chunk_tops.clear()
+			tops = generator.chunk_tops(coord)
+			_chunk_tops[column] = tops
+		chunk.apply_water(generator.build_water(coord, tops, _edits, _water))
+		done += 1
+		if done >= 4:
+			break
 
 
 # ---------------------------------------------------------------- trees
@@ -323,8 +550,8 @@ func shake_tree(chunk: TerrainChunk, index: int, from: Vector3) -> String:
 func chop_tree(chunk: TerrainChunk, index: int, from: Vector3) -> bool:
 	var tree: Dictionary = chunk.trees[index]
 	tree["hits"] += 1
-	chunk.wobble_tree(index, 0.6)
 	if tree["hits"] < Game.chops_needed():
+		chunk.wobble_tree(index, 0.6)
 		return false
 	var xform := chunk.tree_world_transform(index)
 	chunk.remove_tree(index)

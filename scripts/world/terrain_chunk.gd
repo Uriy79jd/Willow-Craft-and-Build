@@ -1,7 +1,7 @@
 class_name TerrainChunk
 extends Node3D
-## One 16 x 16 x 16 m block of the world: its smooth ground mesh and collision,
-## any water surface, and the trees, bushes and rocks growing on it.
+## One 16 x 16 x 16 m piece of the world: its ground blocks and their collision,
+## any water, and the trees, bushes and rocks growing on it.
 ## Built from data a worker thread made (see TerrainGenerator.generate_chunk).
 
 static var PROP_KINDS: Array = TreeBuilder.all_kinds() + ["bush", "rock", "flowers"]
@@ -41,13 +41,10 @@ func apply(data: Dictionary, removed: Dictionary) -> void:
 		arrays[Mesh.ARRAY_NORMAL] = data["normals"]
 		arrays[Mesh.ARRAY_TANGENT] = data["tangents"]
 		arrays[Mesh.ARRAY_TEX_UV] = data["uv"]
-		arrays[Mesh.ARRAY_TEX_UV2] = data["uv2"]
 		arrays[Mesh.ARRAY_COLOR] = data["colors"]
-		arrays[Mesh.ARRAY_CUSTOM0] = data["custom0"]
 		arrays[Mesh.ARRAY_INDEX] = data["indices"]
 		var mesh := ArrayMesh.new()
-		var format := Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, format)
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 		_ground.mesh = mesh
 		var shape := ConcavePolygonShape3D.new()
 		shape.backface_collision = true
@@ -57,26 +54,31 @@ func apply(data: Dictionary, removed: Dictionary) -> void:
 	elif _ground != null:
 		_ground.mesh = null
 		_ground_shape.disabled = true
+	apply_water(data)
+	_build_props(data["props"], removed)
 
-	if data.has("water_vertices") and _water == null:
-		var arrays := []
-		arrays.resize(Mesh.ARRAY_MAX)
-		arrays[Mesh.ARRAY_VERTEX] = data["water_vertices"]
-		var normals := PackedVector3Array()
-		normals.resize((data["water_vertices"] as PackedVector3Array).size())
-		normals.fill(Vector3.UP)
-		arrays[Mesh.ARRAY_NORMAL] = normals
-		arrays[Mesh.ARRAY_INDEX] = data["water_indices"]
-		var mesh := ArrayMesh.new()
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+
+## Swaps in a new water mesh (or clears it). Water changes on its own as it
+## flows, so this also runs without rebuilding the ground.
+func apply_water(data: Dictionary) -> void:
+	if not data.has("water_vertices"):
+		if _water != null:
+			_water.mesh = null
+		return
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = data["water_vertices"]
+	arrays[Mesh.ARRAY_NORMAL] = data["water_normals"]
+	arrays[Mesh.ARRAY_INDEX] = data["water_indices"]
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	if _water == null:
 		_water = MeshInstance3D.new()
 		_water.name = "Water"
-		_water.mesh = mesh
 		_water.material_override = Art.water_material()
 		_water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(_water)
-
-	_build_props(data["props"], removed)
+	_water.mesh = mesh
 
 
 func _ensure_ground() -> void:
@@ -212,6 +214,9 @@ func wobble_tree(index: int, strength := 1.0) -> void:
 	var i: int = tree["mm_index"]
 	var tween := create_tween()
 	tween.tween_method(func(t: float) -> void:
+		# A felled tree stays hidden even if a wiggle was still playing.
+		if tree.get("felled", false):
+			return
 		var angle := sin(t * TAU * 3.0) * (1.0 - t) * 0.08 * strength
 		var axis := Vector3(1, 0, 0.4).normalized()
 		mm.set_instance_transform(i, Transform3D(Basis(axis, angle) * base.basis, base.origin)),
@@ -227,3 +232,15 @@ func remove_tree(index: int) -> void:
 		if child.get_meta(&"tree_index", -1) == index:
 			(child as CollisionShape3D).disabled = true
 	tree["felled"] = true
+
+
+## Indexes of standing trees whose trunk rests on a ground cell (world coords).
+func trees_on(cell: Vector3i) -> Array[int]:
+	var found: Array[int] = []
+	for i in trees.size():
+		if trees[i].get("felled", false):
+			continue
+		var base: Vector3 = position + (trees[i]["xform"] as Transform3D).origin
+		if Vector3i(floori(base.x), floori(base.y - 0.5), floori(base.z)) == cell:
+			found.append(i)
+	return found

@@ -8,7 +8,7 @@ extends RefCounted
 ##   Left stick ........ move            Left stick click ... sprint
 ##   Right stick ....... look            Right stick click .. crouch (sneak)
 ##   A / Cross ......... jump (double-tap in creative to fly)
-##   B / Circle ........ drop held item
+##   B / Circle ........ drop held item (back / close in menus)
 ##   X / Square ........ crafting (opens the inventory on Tools)
 ##   Y / Triangle ...... inventory
 ##   RT / R2 ........... break, mine, chop (hold)
@@ -16,6 +16,8 @@ extends RefCounted
 ##   LB / RB, L1 / R1 .. previous / next hotbar slot
 ##   D-pad up .......... switch first / third person
 ##   Menu / Options .... pause menu (mode switch lives there)
+## In menus: D-pad or left stick move, A / Cross pick, B / Circle back,
+## LB / RB switch inventory tabs.
 ## Keyboard for testing on a computer: WASD move, arrow keys look, Space jump,
 ## Shift crouch, Ctrl sprint, F break, R place, E inventory, C crafting,
 ## Q drop, 1-9 hotbar, F5 camera, Esc menu. (The mouse acts as a finger.)
@@ -38,14 +40,33 @@ static func setup() -> void:
 	_action(&"inventory", [_key(KEY_E), _button(JOY_BUTTON_Y)])
 	_action(&"sprint", [_key(KEY_CTRL), _button(JOY_BUTTON_LEFT_STICK)])
 	_action(&"crouch", [_key(KEY_SHIFT), _button(JOY_BUTTON_RIGHT_STICK)])
-	_action(&"break", [_key(KEY_F), _axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)], 0.3)
-	_action(&"use", [_key(KEY_R), _axis(JOY_AXIS_TRIGGER_LEFT, 1.0)], 0.3)
+	# Triggers count once pulled past halfway, so a light touch doesn't place.
+	_action(&"break", [_key(KEY_F), _axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)], 0.5)
+	_action(&"use", [_key(KEY_R), _axis(JOY_AXIS_TRIGGER_LEFT, 1.0)], 0.5)
 	_action(&"hotbar_prev", [_button(JOY_BUTTON_LEFT_SHOULDER)])
 	_action(&"hotbar_next", [_button(JOY_BUTTON_RIGHT_SHOULDER)])
 	_action(&"toggle_view", [_key(KEY_F5), _button(JOY_BUTTON_DPAD_UP)])
 	_action(&"pause", [_key(KEY_ESCAPE), _button(JOY_BUTTON_START)])
 	for i in 9:
 		_action(StringName("hotbar_%d" % (i + 1)), [_key(KEY_1 + i)])
+	# Menus: D-pad and left stick move the highlight, A picks, B goes back.
+	_add_events(&"ui_left", [_button(JOY_BUTTON_DPAD_LEFT), _axis(JOY_AXIS_LEFT_X, -1.0)])
+	_add_events(&"ui_right", [_button(JOY_BUTTON_DPAD_RIGHT), _axis(JOY_AXIS_LEFT_X, 1.0)])
+	_add_events(&"ui_up", [_button(JOY_BUTTON_DPAD_UP), _axis(JOY_AXIS_LEFT_Y, -1.0)])
+	_add_events(&"ui_down", [_button(JOY_BUTTON_DPAD_DOWN), _axis(JOY_AXIS_LEFT_Y, 1.0)])
+	_add_events(&"ui_accept", [_button(JOY_BUTTON_A)])
+	_add_events(&"ui_cancel", [_button(JOY_BUTTON_B)])
+
+
+## Adds controller events to one of Godot's built-in menu actions, keeping
+## the keyboard keys it already has.
+static func _add_events(action: StringName, events: Array) -> void:
+	if not InputMap.has_action(action):
+		InputMap.add_action(action, 0.5)
+	InputMap.action_set_deadzone(action, 0.5)
+	for e: InputEvent in events:
+		if not InputMap.action_has_event(action, e):
+			InputMap.action_add_event(action, e)
 
 
 static func _action(action: StringName, events: Array, deadzone := DEADZONE) -> void:

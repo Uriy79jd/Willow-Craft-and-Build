@@ -25,6 +25,9 @@ var selected_slot := 0
 ## Phone aiming, like Minecraft's crosshair option: true = taps act on what the
 ## "+" in the middle points at; false = on the spot you tap.
 var tap_at_crosshair := true
+## True while a menu, the inventory or crafting is open: the world stops
+## taking moves, looks, jumps and button presses.
+var ui_open := false
 
 
 func _ready() -> void:
@@ -147,20 +150,26 @@ func pickaxe_level() -> int:
 
 
 ## Seconds of holding to break a kind of ground with what's in hand,
-## or -1 if it can't be mined yet.
+## or -1 if it can't be mined yet. Survival takes a little while, like
+## Minecraft: about a second for soil by hand, two for stone with a wooden pickaxe.
 func mine_time(material: StringName) -> float:
-	if material == &"bedrock":
+	if material == &"bedrock" or material == &"":
 		return -1.0
 	if is_creative():
-		return 0.15
+		return 0.2
 	var need: int = MINE_LEVEL.get(material, 1)
 	var level := pickaxe_level()
 	if level < need:
 		return -1.0
 	if material == &"soil" or material == &"sand":
-		return 0.45 if level == 0 else 0.3
-	var base := 1.1 if material == &"stone" else 1.5
-	return base / (1.0 + 0.45 * (level - 1))
+		return 1.0 if level == 0 else 0.65
+	var base := 2.0 if material == &"stone" else 2.8
+	return base / (1.0 + 0.4 * (level - need))
+
+
+## Seconds of holding to take down a built piece.
+func build_break_time() -> float:
+	return 0.2 if is_creative() else 1.2
 
 
 # -------------------------------------------------------------- crafting

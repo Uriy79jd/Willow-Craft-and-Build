@@ -22,6 +22,8 @@ var sprinting := false
 var crouching := false
 ## Creative mode only: double-tap Jump to fly, Jump to go up, Crouch to go down.
 var flying := false
+## Hop up one-block steps by walking into them (touch only).
+var auto_jump := true
 @export var sprint_speed := 6.6
 @export var fly_speed := 9.0
 
@@ -76,7 +78,10 @@ func punch() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	var input := (move_input + Input.get_vector("move_left", "move_right", "move_forward", "move_back")).limit_length(1.0)
+	# With a menu open the world takes no input (A / Cross picks in the menu
+	# instead of jumping).
+	var pad := Vector2.ZERO if Game.ui_open else Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	var input := (move_input + pad).limit_length(1.0)
 	var dir := Vector3.ZERO
 	if input.length() > 0.05:
 		cancel_walk()
@@ -97,9 +102,8 @@ func _physics_process(delta: float) -> void:
 
 	if flying and not Game.is_creative():
 		flying = false
-	var depth := TerrainGenerator.SEA_LEVEL - global_position.y
-	var swimming := not flying and world != null and depth > 0.75 and world.is_water(global_position + Vector3.UP * 0.75)
-	var jumping := _want_jump or jump_held or Input.is_action_pressed("jump")
+	var swimming := not flying and world != null and world.is_water(global_position + Vector3.UP * 0.5)
+	var jumping := not Game.ui_open and (_want_jump or jump_held or Input.is_action_pressed("jump"))
 	if input.length() < 0.3:
 		sprinting = false
 	var speed := walk_speed
@@ -122,9 +126,11 @@ func _physics_process(delta: float) -> void:
 		if is_on_floor() and crouching:
 			flying = false
 	elif swimming:
-		# Float gently with your head above water; hold Jump to swim up out of it.
-		var lift := 2.2 if jumping else clampf((depth - 0.85) * 4.0, -1.0, 1.6)
-		velocity.y = move_toward(velocity.y, lift, 8.0 * delta)
+		# Like Minecraft: you slowly sink, and hold Jump to swim up. At the edge,
+		# Jump climbs you out onto the bank.
+		velocity.y = move_toward(velocity.y, 2.6 if jumping else -1.3, 9.0 * delta)
+		if jumping and is_on_wall() and dir.length() > 0.1:
+			velocity.y = maxf(velocity.y, 4.2)
 	elif not is_on_floor():
 		velocity.y -= _gravity * delta
 	elif jumping:
@@ -136,6 +142,7 @@ func _physics_process(delta: float) -> void:
 
 	move_and_slide()
 	_step_up(dir)
+	_auto_jump(dir)
 	_check_stuck(delta)
 	_animate(delta)
 
@@ -148,6 +155,19 @@ func _step_up(dir: Vector3) -> void:
 	var raised := global_transform.translated(step)
 	if not test_move(global_transform, step) and not test_move(raised, dir.normalized() * 0.3):
 		global_position += step + dir.normalized() * 0.12
+
+
+## Minecraft's auto-jump for touch screens: walk into a one-block step and you
+## hop up it. (Off with a controller, like on consoles.)
+func _auto_jump(dir: Vector3) -> void:
+	if not auto_jump or Controls.has_controller() or flying or crouching:
+		return
+	if dir.length() < 0.3 or not is_on_floor() or not is_on_wall():
+		return
+	var ahead := dir.normalized() * 0.35
+	# Blocked at foot level, but clear one block up (and room for your head).
+	if test_move(global_transform, ahead) and not test_move(global_transform.translated(Vector3.UP * 1.05), ahead):
+		velocity.y = jump_velocity
 
 
 func _check_stuck(delta: float) -> void:
@@ -191,6 +211,5 @@ func _footstep() -> void:
 		if name == &"step_glass":
 			name = &"step_stone"
 	else:
-		var below := feet + Vector3.DOWN * 0.3
-		name = Sound.step_for_ground(world.ground_material(below), feet.y > world.generator.base_height(feet.x, feet.z) - 0.6)
+		name = Sound.step_for_block(world.block_at(world.cell_of(feet + Vector3.DOWN * 0.2)))
 	Sound.play(name, feet, -2.0 if crouching else (1.5 if sprinting else 0.0), 0.08)

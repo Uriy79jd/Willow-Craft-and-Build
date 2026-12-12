@@ -70,7 +70,9 @@ func _ready() -> void:
 	_crosshair.hud = self
 	_layer.add_child(_crosshair)
 	_crosshair.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	menu_changed.connect(func(_open: bool) -> void: _crosshair.queue_redraw())
+	menu_changed.connect(func(open: bool) -> void:
+		Game.ui_open = open
+		_crosshair.queue_redraw())
 
 	_build_hotbar()
 	_build_buttons()
@@ -92,22 +94,69 @@ func _ready() -> void:
 	_refresh()
 
 
+## Menus with a controller, like Minecraft on console: the D-pad or left stick
+## moves between slots and buttons, A / Cross picks, B / Circle goes back,
+## LB / RB switch inventory tabs, Y / Triangle closes the inventory, and
+## Start / Options closes the pause menu. Handled here, before anything else,
+## so menu buttons never reach the world (no jumping while picking).
+func _input(event: InputEvent) -> void:
+	if not is_blocking() or is_crafting_open():
+		return
+	if not (event is InputEventJoypadButton or event is InputEventJoypadMotion or event is InputEventKey):
+		return
+	if not event.is_pressed() or event.is_echo():
+		return
+	var back := event.is_action_pressed("ui_cancel") or (event is InputEventJoypadButton and (event as InputEventJoypadButton).button_index == JOY_BUTTON_B)
+	if is_inventory_open():
+		if back or event.is_action_pressed("inventory") or event.is_action_pressed("pause"):
+			toggle_inventory()
+		elif event.is_action_pressed("crafting"):
+			open_crafting(2)
+		elif event.is_action_pressed("hotbar_next") or event.is_action_pressed("hotbar_prev"):
+			var ids: Array = Items.TABS.map(func(t: Array) -> String: return t[0])
+			var step := 1 if event.is_action_pressed("hotbar_next") else -1
+			_show_tab(ids[posmod(ids.find(_tab) + step, ids.size())], true)
+		elif _ensure_focus(_inventory):
+			return # the highlighted button takes it (A picks, D-pad moves)
+	elif is_menu_open():
+		if back or event.is_action_pressed("pause"):
+			toggle_menu()
+		elif _ensure_focus(_menu):
+			return
+	get_viewport().set_input_as_handled()
+
+
+## Puts the highlight on the first button when a controller is used and
+## nothing has it yet. Returns false when it had to (the press is used up).
+func _ensure_focus(panel: Control) -> bool:
+	var focused := get_viewport().gui_get_focus_owner()
+	if focused != null and panel.is_ancestor_of(focused):
+		return true
+	var first := _first_focusable(panel)
+	if first != null:
+		first.grab_focus()
+	return false
+
+
+func _first_focusable(node: Node) -> Control:
+	for child in node.get_children():
+		if child is Control and (child as Control).is_visible_in_tree() and (child as Control).focus_mode == Control.FOCUS_ALL:
+			return child
+		var found := _first_focusable(child)
+		if found != null:
+			return found
+	return null
+
+
 func _unhandled_input(event: InputEvent) -> void:
+	if is_blocking():
+		return
 	if event.is_action_pressed("inventory"):
 		toggle_inventory()
-	elif event.is_action_pressed("crafting") and not is_crafting_open():
+	elif event.is_action_pressed("crafting"):
 		open_crafting(2)
 	elif event.is_action_pressed("pause"):
-		if is_inventory_open():
-			toggle_inventory()
-		else:
-			toggle_menu()
-	elif is_inventory_open() and (event.is_action_pressed("hotbar_next") or event.is_action_pressed("hotbar_prev")):
-		var ids: Array = Items.TABS.map(func(t: Array) -> String: return t[0])
-		var step := 1 if event.is_action_pressed("hotbar_next") else -1
-		_show_tab(ids[posmod(ids.find(_tab) + step, ids.size())])
-	elif is_inventory_open() and event.is_action_pressed("ui_cancel"):
-		toggle_inventory()
+		toggle_menu()
 	else:
 		return
 	get_viewport().set_input_as_handled()
@@ -328,7 +377,8 @@ func _build_inventory() -> void:
 	box.add_child(_info)
 
 	var hint := Label.new()
-	hint.text = "Pick a slot below, then tap an item to put it there."
+	hint.text = "Pick a slot below, then pick an item to put it there. (Controller: A picks, LB / RB change tabs, B closes.)"
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.add_theme_font_size_override("font_size", 17)
 	hint.modulate.a = 0.75
 	box.add_child(hint)
@@ -337,6 +387,7 @@ func _build_inventory() -> void:
 	for i in Game.HOTBAR_SIZE:
 		var slot := _slot_button()
 		slot.toggle_mode = true
+		slot.focus_mode = Control.FOCUS_ALL
 		slot.pressed.connect(func() -> void:
 			Sound.play_ui(&"ui_click", -4.0)
 			Game.select_slot(i))
@@ -351,10 +402,12 @@ func toggle_inventory(tab := "") -> void:
 	if _inventory.visible:
 		touch.release_all()
 		_show_tab(tab if tab != "" else _tab)
+	else:
+		_drop_focus()
 	menu_changed.emit(is_blocking())
 
 
-func _show_tab(tab: String) -> void:
+func _show_tab(tab: String, keep_focus := false) -> void:
 	_tab = tab
 	for t: Button in _tabs.get_children():
 		t.set_pressed_no_signal(t.get_meta(&"tab") == tab)
@@ -385,7 +438,7 @@ func _show_tab(tab: String) -> void:
 		_info.text = "Nothing here yet. Shake trees, dig, and make things at the crafting grid."
 	else:
 		_info.text = ""
-	if first != null and Controls.has_controller():
+	if first != null and (Controls.has_controller() or keep_focus):
 		first.grab_focus.call_deferred()
 
 
@@ -426,11 +479,12 @@ func _build_menu() -> void:
 		aim.text = "Taps use the crosshair" if Game.tap_at_crosshair else "Taps use where you tap"
 	aim.pressed.connect(func() -> void:
 		Game.tap_at_crosshair = not Game.tap_at_crosshair
+		touch.ring_at_center = Game.tap_at_crosshair
 		aim_text.call())
 	aim_text.call()
 	box.add_child(aim)
 	var help := Label.new()
-	help.text = "Controller: left stick move, right stick look, A jump,\nRT break, LT place or use, LB / RB hotbar, Y inventory, X crafting,\nB drop, LS sprint, RS crouch, D-pad up camera."
+	help.text = "Controller (same buttons as Minecraft): left stick move, right stick look,\nA / Cross jump, RT / R2 break, LT / L2 place or use, LB / RB hotbar,\nY / Triangle inventory, X / Square crafting, B / Circle drop (and back in menus),\nL3 sprint, R3 sneak, D-pad up camera, Start / Options pause."
 	help.add_theme_font_size_override("font_size", 16)
 	help.modulate.a = 0.8
 	box.add_child(help)
@@ -444,7 +498,15 @@ func toggle_menu() -> void:
 		touch.release_all()
 		if Controls.has_controller():
 			(_menu.get_child(0).get_child(0).get_child(0).get_child(1) as Control).grab_focus.call_deferred()
+	else:
+		_drop_focus()
 	menu_changed.emit(is_blocking())
+
+
+func _drop_focus() -> void:
+	var focused := get_viewport().gui_get_focus_owner()
+	if focused != null:
+		focused.release_focus()
 
 
 func _overlay() -> Control:
@@ -491,6 +553,8 @@ func _apply_safe_area() -> void:
 			var k := view.x / window.x
 			margin += Vector4(safe.position.x * k, safe.position.y * k, (window.x - safe.end.x) * k, (window.y - safe.end.y) * k)
 	_safe.add_theme_constant_override("margin_left", int(margin.x))
+	if touch != null:
+		touch.safe_left = margin.x
 	_safe.add_theme_constant_override("margin_top", int(margin.y))
 	_safe.add_theme_constant_override("margin_right", int(margin.z))
 	_safe.add_theme_constant_override("margin_bottom", int(margin.w))

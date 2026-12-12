@@ -7,7 +7,7 @@ uniform vec3 shallow_color : source_color = vec3(0.47, 0.8, 0.82);
 uniform vec3 deep_color : source_color = vec3(0.2, 0.46, 0.64);
 uniform sampler2D ripples : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform float ripple_scale = 0.045;
-uniform float swell = 0.05;
+uniform float swell = 0.03;
 
 varying vec3 world_pos;
 

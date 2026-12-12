@@ -1,16 +1,21 @@
 extends Node3D
 ## Wires the pieces together and turns input into actions, the Minecraft way:
-## - Use (tap the world, LT, or R): place the held item, or shake a tree
-## - Break (press and hold the world, RT, or F): dig, mine, chop or take down
-##   a built piece; the ring fills while you hold
-## Touch aims where your finger is; a controller aims at the crosshair.
+## - Use (tap the screen, LT / L2, or R): place the held block, or shake a tree
+## - Break (press and hold the screen, RT / R2, or F): dig, mine, chop or take
+##   down a built piece, one block at a time; the ring fills while you hold
+## Both aim at the + in the middle of the screen (a menu option lets taps aim
+## where your finger is instead).
 
 const REACH_SURVIVAL := 5.5
 const REACH_CREATIVE := 9.0
 const RAY_MASK := 1 | 4 | 8 # ground + trees/rocks + built pieces
-const USE_REPEAT := 0.25
+## Holding Use keeps placing: first after USE_FIRST_REPEAT, then every USE_REPEAT.
+const USE_REPEAT := 0.28
+const USE_FIRST_REPEAT := 0.4
+## A short pause between blocks when you keep holding Break, like Minecraft.
+const BREAK_PAUSE := 0.25
 const DOUBLE_TAP := 0.3
-const TREE_HIT_TIME := 0.5
+const TREE_HIT_TIME := 0.75
 
 @onready var world: World = $World
 @onready var player: Player = $Player
@@ -18,6 +23,7 @@ const TREE_HIT_TIME := 0.5
 @onready var hud: Hud = $Hud
 
 var _outline: MeshInstance3D
+var _crack: MeshInstance3D
 ## What's being broken: { source, screen, key, progress }; empty when nothing is.
 var _hold: Dictionary = {}
 var _use_timer := 0.0
@@ -28,7 +34,7 @@ var _touch_move := Vector2.ZERO
 func _ready() -> void:
 	var spawn := world.generator.find_spawn()
 	world.generate_now(spawn, 1)
-	player.global_position = spawn + Vector3.UP * 1.0
+	player.global_position = spawn + Vector3.UP * 0.1
 	player.camera = camera
 	player.world = world
 	world.focus = player
@@ -36,6 +42,8 @@ func _ready() -> void:
 	camera.world = world
 	_outline = _make_outline()
 	add_child(_outline)
+	_crack = _make_crack()
+	add_child(_crack)
 
 	hud.touch.move_changed.connect(func(v: Vector2) -> void:
 		_touch_move = v
@@ -87,9 +95,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		camera.toggle_view()
 	elif event.is_action_pressed("drop"):
 		_drop_held()
-	elif event.is_action_pressed("use"):
-		_use(_ray_from_center())
-		_use_timer = USE_REPEAT * 1.6
 	elif event is InputEventMouseButton and event.pressed:
 		# Mouse wheel scrolls the hotbar, for testing on a computer.
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
@@ -106,9 +111,15 @@ func _unhandled_input(event: InputEvent) -> void:
 func _process(delta: float) -> void:
 	if hud.is_blocking():
 		_outline.visible = false
+		_crack.visible = false
+		_use_timer = 0.0
 		return
-	# Controller: hold LT to keep placing, hold RT to keep breaking.
-	if Input.is_action_pressed("use"):
+	# Controller: one press of LT places once; keep holding to place a row,
+	# slowly. Hold RT to keep breaking.
+	if Input.is_action_just_pressed("use"):
+		_use(_ray_from_center())
+		_use_timer = USE_FIRST_REPEAT
+	elif Input.is_action_pressed("use"):
 		_use_timer -= delta
 		if _use_timer <= 0.0:
 			_use_timer = USE_REPEAT
@@ -190,8 +201,8 @@ func _use(hit: Dictionary) -> void:
 	match info.get("kind", ""):
 		"piece", "furniture":
 			_place_piece(hit, kind, item)
-		"mound":
-			_place_soil(hit)
+		"block":
+			_place_block(hit, kind, item)
 		"axe", "pickaxe":
 			hud.show_toast("Hold to use your %s." % String(info["name"]).to_lower())
 		"":
@@ -201,17 +212,29 @@ func _use(hit: Dictionary) -> void:
 				hud.show_toast("Crunchy! Apples will fill you up once hunger arrives.")
 
 
-func _place_piece(hit: Dictionary, kind: String, item: StringName) -> void:
-	var point: Vector3 = hit["position"]
-	var normal: Vector3 = hit["normal"]
-	var cell: Vector3i
+## The cell a hit points at (the block you'd break).
+func _hit_cell(hit: Dictionary, kind: String) -> Vector3i:
 	if kind == "build":
-		cell = world.build.cell_from_hit(point, normal) + Vector3i(normal.round())
-	else:
-		# On the ground, rest the piece's floor on the nearest whole metre.
-		var p := point + normal * 0.45
-		cell = Vector3i(floori(p.x), roundi(point.y) if normal.y > 0.6 else floori(p.y), floori(p.z))
-	if _touches_player(cell, Blocks.height(Items.get_item(item))):
+		return world.build.cell_from_hit(hit["position"], hit["normal"])
+	return world.cell_of((hit["position"] as Vector3) - (hit["normal"] as Vector3) * 0.01)
+
+
+## The empty cell in front of the face you point at (where a block goes).
+func _place_cell(hit: Dictionary, kind: String) -> Vector3i:
+	return _hit_cell(hit, kind) + Vector3i((hit["normal"] as Vector3).round())
+
+
+func _cell_free(cell: Vector3i, height: int) -> bool:
+	for i in height:
+		var c := cell + Vector3i(0, i, 0)
+		if world.is_solid_cell(c) or world.build.has_piece(c):
+			return false
+	return not _touches_player(cell, height)
+
+
+func _place_piece(hit: Dictionary, kind: String, item: StringName) -> void:
+	var cell := _place_cell(hit, kind)
+	if not _cell_free(cell, Blocks.height(Items.get_item(item))):
 		return
 	if not world.build.can_place(cell, item):
 		return
@@ -227,17 +250,21 @@ func _place_piece(hit: Dictionary, kind: String, item: StringName) -> void:
 	player.punch()
 
 
-func _place_soil(hit: Dictionary) -> void:
-	var center: Vector3 = hit["position"] + (hit["normal"] as Vector3) * 0.55
-	if center.distance_to(player.global_position + Vector3.UP * 0.9) < 1.5:
+## Places a ground block (soil, sand or stone) against the face you point at.
+func _place_block(hit: Dictionary, kind: String, item: StringName) -> void:
+	var cell := _place_cell(hit, kind)
+	if not _cell_free(cell, 1):
 		return
-	if not Game.is_creative() and Game.count(&"soil") <= 0:
-		hud.show_toast("Dig some soil first.")
+	if not Game.is_creative() and Game.count(item) <= 0:
+		hud.show_toast("Dig some %s first." % Items.display_name(item).to_lower())
 		return
-	if world.edit_ground(center, 0.95, true) > 0:
-		Sound.play(&"soil_place", center)
-		if not Game.is_creative():
-			Game.add_item(&"soil", -1)
+	var block: int = TerrainGenerator.ITEM_BLOCKS.get(item, TerrainGenerator.Block.DIRT)
+	if world.set_block(cell, block) < 0:
+		return
+	var sound: StringName = { &"sand": &"sand_dig", &"stone": &"stone_place" }.get(item, &"soil_place")
+	Sound.play(sound, Vector3(cell) + Vector3(0.5, 0.5, 0.5))
+	if not Game.is_creative():
+		Game.add_item(item, -1)
 	player.punch()
 
 
@@ -254,12 +281,17 @@ func _touches_player(cell: Vector3i, height: int) -> bool:
 
 func _end_hold() -> void:
 	_hold = {}
+	_crack.visible = false
 	hud.touch.hold_progress = -1.0
 	hud.break_progress = -1.0
 
 
 func _update_hold(delta: float) -> void:
 	if _hold.is_empty():
+		return
+	if _hold.get("pause", 0.0) > 0.0:
+		_hold["pause"] -= delta
+		_show_progress(-1.0)
 		return
 	var hit := _ray_from_screen(_aim_point(_hold["screen"])) if _hold["source"] == "touch" else _ray_from_center()
 	var kind := _kind(hit)
@@ -272,13 +304,13 @@ func _update_hold(delta: float) -> void:
 			key = "tree:%s" % tree[0].trees[tree[1]]["key"]
 			needed = TREE_HIT_TIME if Game.chops_needed() > 0 else 0.6
 		"build":
-			var cell := world.build.cell_from_hit(hit["position"], hit["normal"])
+			var cell := _hit_cell(hit, kind)
 			key = "build:%s" % cell
-			needed = 0.15 if Game.is_creative() else 0.45
+			needed = Game.build_break_time()
 		"ground":
-			var inside: Vector3 = hit["position"] - (hit["normal"] as Vector3) * 0.4
-			ground_material = world.ground_material(inside)
-			key = "ground:%s" % Vector3i(inside.round())
+			var cell := _hit_cell(hit, kind)
+			ground_material = world.ground_material(Vector3(cell) + Vector3(0.5, 0.5, 0.5))
+			key = "ground:%s" % cell
 			needed = Game.mine_time(ground_material)
 	if key != _hold["key"]:
 		_hold["key"] = key
@@ -292,8 +324,11 @@ func _update_hold(delta: float) -> void:
 		return
 	_hold["progress"] += delta / needed
 	_show_progress(_hold["progress"])
+	_show_crack(hit, kind, _hold["progress"])
 	if _hold["progress"] >= 1.0:
 		_hold["progress"] = 0.0
+		_hold["pause"] = BREAK_PAUSE
+		_crack.visible = false
 		_break(hit, kind, ground_material)
 
 
@@ -342,14 +377,24 @@ func _break(hit: Dictionary, kind: String, material: StringName) -> void:
 				# You get the piece itself back, ready to place again.
 				world.drop_items({ item: 1 }, Vector3(cell) + Vector3(0.5, 0.5, 0.5), player.global_position, 0.3)
 		"ground":
-			var inside: Vector3 = hit["position"] - (hit["normal"] as Vector3) * 0.3
-			var radius := 1.5 if Game.is_creative() else 1.0
-			var changed := world.edit_ground(inside, radius, false)
-			if changed > 0:
-				var dig: StringName = { &"sand": &"sand_dig", &"soil": &"soil_dig" }.get(material, &"stone_break")
-				Sound.play(dig, hit["position"])
-			if changed > 0 and not Game.is_creative():
-				world.spawn_pickup(material, hit["position"], (hit["normal"] as Vector3) * 2.0 + Vector3.UP)
+			# One block at a time; it drops itself, like Minecraft.
+			# Ore comes out as a whole vein: every touching block of the same ore.
+			var cell := _hit_cell(hit, kind)
+			var vein := world.ore_vein(cell)
+			var dig: StringName = { &"sand": &"sand_dig", &"soil": &"soil_dig" }.get(material, &"stone_break")
+			var broke := 0
+			for c in vein:
+				var center := Vector3(c) + Vector3(0.5, 0.5, 0.5)
+				if world.set_block(c, TerrainGenerator.Block.AIR) < 0:
+					continue
+				broke += 1
+				if not Game.is_creative() and material != &"":
+					world.spawn_pickup(material, center, Vector3(randf_range(-0.8, 0.8), 2.2, randf_range(-0.8, 0.8)))
+			if broke == 0:
+				return
+			Sound.play(dig, Vector3(cell) + Vector3(0.5, 0.5, 0.5))
+			if broke > 1:
+				hud.show_toast("Mined the whole vein: %d %s" % [broke, Items.display_name(material)])
 
 
 # -------------------------------------------------------------- movement
@@ -392,15 +437,33 @@ func _update_outline() -> void:
 		return
 	var hit := _ray_from_center()
 	var kind := _kind(hit)
-	if kind == "build":
-		var cell := world.build.cell_from_hit(hit["position"], hit["normal"])
-		_outline.global_position = Vector3(cell) + Vector3(0.5, 0.5, 0.5)
+	if kind == "build" or kind == "ground":
+		_outline.global_position = Vector3(_hit_cell(hit, kind)) + Vector3(0.5, 0.5, 0.5)
 		_outline.scale = Vector3.ONE
 		_outline.visible = true
-	elif kind == "ground":
-		_outline.global_position = (hit["position"] as Vector3).round()
-		_outline.scale = Vector3.ONE * 0.9
-		_outline.visible = true
+
+
+## Darkening cracks over the block you're breaking, growing as you hold.
+func _show_crack(hit: Dictionary, kind: String, progress: float) -> void:
+	if kind != "build" and kind != "ground":
+		_crack.visible = false
+		return
+	_crack.global_position = Vector3(_hit_cell(hit, kind)) + Vector3(0.5, 0.5, 0.5)
+	(_crack.material_override as ShaderMaterial).set_shader_parameter("progress", clampf(progress, 0.0, 1.0))
+	_crack.visible = true
+
+
+func _make_crack() -> MeshInstance3D:
+	var box := BoxMesh.new()
+	box.size = Vector3.ONE * 1.004
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://shaders/crack.gdshader")
+	var mi := MeshInstance3D.new()
+	mi.mesh = box
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.visible = false
+	return mi
 
 
 func _make_outline() -> MeshInstance3D:

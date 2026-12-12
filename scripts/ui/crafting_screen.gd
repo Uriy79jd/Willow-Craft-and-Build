@@ -180,12 +180,30 @@ func open(size: int) -> void:
 
 func close() -> void:
 	visible = false
+	var focused := get_viewport().gui_get_focus_owner()
+	if focused != null and is_ancestor_of(focused):
+		focused.release_focus()
 	closed.emit()
 
 
-func _unhandled_input(event: InputEvent) -> void:
-	if visible and (event.is_action_pressed("ui_cancel") or event.is_action_pressed("pause") or event.is_action_pressed("crafting")):
+## B / Circle (or X / Square again, or Start) closes, like Minecraft. The
+## D-pad or left stick moves the highlight and A / Cross picks.
+func _input(event: InputEvent) -> void:
+	if not visible or not event.is_pressed() or event.is_echo():
+		return
+	if not (event is InputEventJoypadButton or event is InputEventJoypadMotion or event is InputEventKey):
+		return
+	var back := event.is_action_pressed("ui_cancel") or event.is_action_pressed("pause") or event.is_action_pressed("crafting") \
+			or event.is_action_pressed("inventory") or (event is InputEventJoypadButton and (event as InputEventJoypadButton).button_index == JOY_BUTTON_B)
+	if back:
 		close()
+		get_viewport().set_input_as_handled()
+		return
+	var focused := get_viewport().gui_get_focus_owner()
+	if focused == null or not is_ancestor_of(focused):
+		var first: Control = (_book.get_child(0) as Control) if _book.get_child_count() > 0 else (_grid_buttons[0] if not _grid_buttons.is_empty() else null)
+		if first != null:
+			first.grab_focus()
 		get_viewport().set_input_as_handled()
 
 

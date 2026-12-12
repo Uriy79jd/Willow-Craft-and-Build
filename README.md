@@ -1,9 +1,17 @@
 # Willow • Craft and Build
 
 A cozy 3D open-world crafting and building game for iPhone, made with Godot 4.8.
-It plays like a block-building survival game but the world isn't blocky:
-rolling hills, water, many kinds of trees, caves and ores down to about 400 m deep,
-and rounded, textured building pieces that snap to a grid.
+The ground is made of blocks, like Minecraft, while trees, bushes, flowers and
+rocks stay soft and rounded. Worlds are random, with plains of open fields,
+forests, meadows, snowy mountains, rivers, oceans and little islands. Water is
+made of blocks that flow and fill holes, sand falls when nothing holds it up,
+and breaking one ore block takes the whole vein. Dig down about 400 blocks to
+an unbreakable floor, and build with textured pieces that snap to the same grid.
+
+Controls follow Minecraft: on the phone a joystick on the left moves you, drag
+anywhere else to look, tap to place or use, and hold to break. A PS5 or Xbox
+controller uses Minecraft's console buttons, and every menu works with it
+(A / Cross selects, B / Circle goes back).
 
 On the home screen the app is called **Willow**, with the crafting table as its icon.
 

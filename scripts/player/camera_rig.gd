@@ -64,7 +64,7 @@ func _process(delta: float) -> void:
 	if target == null:
 		return
 	# Right stick (or arrow keys) look, with a gentle curve for fine aiming.
-	var stick := Input.get_vector("look_left", "look_right", "look_up", "look_down")
+	var stick := Vector2.ZERO if Game.ui_open else Input.get_vector("look_left", "look_right", "look_up", "look_down")
 	if stick.length() > 0.0:
 		stick = stick.normalized() * pow(stick.length(), 1.6)
 		yaw -= stick.x * stick_look_speed * delta

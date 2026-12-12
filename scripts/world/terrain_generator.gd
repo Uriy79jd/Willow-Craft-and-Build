@@ -1,22 +1,41 @@
 class_name TerrainGenerator
 extends RefCounted
-## Turns a world seed into a random, soft-edged world: oceans and beaches,
-## rolling meadows, forests, rivers and lakes, snowy mountains, and solid ground
-## all the way down to an unbreakable floor, with ore in the stone.
+## Turns a world seed into a random world made of 1 m blocks, like Minecraft:
+## oceans and beaches, rolling meadows, forests, rivers and lakes, snowy
+## mountains, and solid ground all the way down to an unbreakable floor, with
+## ore in the stone. Trees, bushes, flowers and rocks stay soft and rounded on
+## top of the blocks, which is our own spin on the look.
 ##
-## The ground is a 3D density field (positive = solid) sampled every metre and
-## turned into a smooth surface with "surface nets", so you can dig down,
-## tunnel and carve caves without the world looking blocky.
+## Every block is one grid cell: cell (x, y, z) fills x..x+1, y..y+1, z..z+1,
+## the same grid the building pieces use. Water is made of blocks too (see
+## World for how it flows).
 ## Pure data with no nodes, so it's safe on worker threads.
 
 const CHUNK_SIZE := 16
+## Water fills every open cell below this height (cells y < SEA_LEVEL).
 const SEA_LEVEL := 0.0
 const SNOW_LINE := 27.0
 ## The unbreakable floor of the world.
 const WORLD_BOTTOM := -400
 
+## Water levels: 1..7 flowing (7 next to its source), 8 a still source block,
+## 9 water falling down from above.
+const WATER_SOURCE := 8
+const WATER_FALLING := 9
+
+enum Block { AIR, GRASS, DIRT, STONE, SAND, BEDROCK, COAL, COPPER, IRON, GOLD, SNOW }
+## What breaking a block gives you.
+const BLOCK_ITEMS := {
+	Block.GRASS: &"soil", Block.DIRT: &"soil", Block.SNOW: &"soil", Block.STONE: &"stone",
+	Block.SAND: &"sand", Block.BEDROCK: &"bedrock", Block.COAL: &"coal",
+	Block.COPPER: &"copper_ore", Block.IRON: &"iron_ore", Block.GOLD: &"gold_ore",
+}
+## Which block an item places.
+const ITEM_BLOCKS := { &"soil": Block.DIRT, &"sand": Block.SAND, &"stone": Block.STONE }
+
 enum Ore { NONE, COAL, COPPER, IRON, GOLD }
 const ORE_ITEMS := [&"", &"coal", &"copper_ore", &"iron_ore", &"gold_ore"]
+const ORE_BLOCKS := [Block.STONE, Block.COAL, Block.COPPER, Block.IRON, Block.GOLD]
 ## Props that can be shaken and chopped.
 ## Every tree kind, as "<species>_v<variant>" (see TreeBuilder).
 static var TREE_KINDS: Array[String] = TreeBuilder.all_kinds()
@@ -30,6 +49,8 @@ var _river := FastNoiseLite.new()
 var _moisture := FastNoiseLite.new()
 var _temperature := FastNoiseLite.new()
 var _flowers := FastNoiseLite.new()
+var _biome := FastNoiseLite.new()
+var _islands := FastNoiseLite.new()
 var _ores: Array[FastNoiseLite] = []
 
 
@@ -44,6 +65,8 @@ func _init(world_seed: int) -> void:
 	_setup(_moisture, 5, 0.0025, 2)
 	_setup(_temperature, 6, 0.0016, 2)
 	_setup(_flowers, 7, 0.06, 1)
+	_setup(_biome, 8, 0.0021, 3)
+	_setup(_islands, 9, 0.0065, 3)
 	for i in 4:
 		var ore := FastNoiseLite.new()
 		_setup(ore, 20 + i, 0.11, 1)
@@ -69,21 +92,65 @@ func river_amount(x: float, z: float) -> float:
 	return 1.0 - smoothstep(0.018, 0.055, r)
 
 
-## Generated ground height (before any digging or building) at a world position.
+## How much a spot is open plains and how much it is forest, each 0..1.
+## Plains are flat open fields with flowers and the odd lone tree; forests
+## are thick with trees. Everything between is gentle meadow.
+func lands(x: float, z: float) -> Vector2:
+	var b := _biome.get_noise_2d(x, z)
+	return Vector2(1.0 - smoothstep(-0.28, -0.08, b), smoothstep(0.04, 0.22, b))
+
+
+## How much of an island rises out of the open sea here, 0..1.
+func island_amount(x: float, z: float) -> float:
+	var sea := 1.0 - smoothstep(0.02, 0.22, inland(x, z))
+	return smoothstep(0.26, 0.52, _islands.get_noise_2d(x, z)) * sea
+
+
+## The name of the kind of land at a spot, for the map and for tests.
+func land_name(x: float, z: float) -> String:
+	var top := column_top(floori(x), floori(z))
+	if top < int(SEA_LEVEL) - 3:
+		return "ocean"
+	if island_amount(x, z) > 0.3:
+		return "island"
+	if top < int(SEA_LEVEL) + 2:
+		return "beach"
+	if top >= 20:
+		return "mountains"
+	var l := lands(x, z)
+	if l.x > 0.6:
+		return "plains"
+	if l.y > 0.6:
+		return "forest"
+	return "meadow"
+
+
+## Smooth ground height at a point, before it's cut into blocks.
 func base_height(x: float, z: float) -> float:
 	var land := inland(x, z)
+	var kinds := lands(x, z)
 	var h := _hills.get_noise_2d(x, z)
-	var hills := signf(h) * pow(absf(h), 1.4) * 16.0
+	# Plains flatten the hills right down into wide open fields.
+	var hills := signf(h) * pow(absf(h), 1.4) * 16.0 * lerpf(1.0, 0.18, kinds.x)
 	# Mountains rise only well inland, from a ridged noise for soft peaks.
 	var ridge := _ridges.get_noise_2d(x, z) * 0.5 + 0.5
-	var mountains := pow(ridge, 2.6) * 46.0 * smoothstep(0.55, 0.9, land)
-	var height := 2.8 + hills + mountains + _detail.get_noise_2d(x, z) * 0.7
-	# Toward the sea, ease down to a sandy shelf and then the ocean floor.
-	height = lerpf(-10.0 + hills * 0.25, height, smoothstep(0.0, 0.3, land))
-	# Rivers carve gentle valleys through the lowlands.
+	var mountains := pow(ridge, 2.6) * 46.0 * smoothstep(0.55, 0.9, land) * (1.0 - kinds.x * 0.85)
+	var height := 2.8 + hills + mountains + _detail.get_noise_2d(x, z) * 0.7 * (1.0 - kinds.x * 0.6)
+	# Toward the sea, ease down to a sandy shelf and then the deep ocean floor.
+	height = lerpf(-14.0 + hills * 0.25, height, smoothstep(0.0, 0.3, land))
+	# Islands poke up out of the open sea, with sandy shores and a grassy middle.
+	var isle := island_amount(x, z)
+	if isle > 0.0:
+		height = maxf(height, lerpf(-14.0, 5.5 + _detail.get_noise_2d(x, z) * 1.5, isle))
+	# Rivers carve valleys through the lowlands, about three blocks deep.
 	var river := river_amount(x, z) * smoothstep(0.1, 0.3, land) * (1.0 - smoothstep(0.6, 0.85, land))
-	height = lerpf(height, minf(height, -1.6), river)
+	height = lerpf(height, minf(height, -2.6), river)
 	return height
+
+
+## The y of the highest untouched ground block in a column of cells.
+func column_top(x: int, z: int) -> int:
+	return floori(base_height(x + 0.5, z + 0.5))
 
 
 func moisture(x: float, z: float) -> float:
@@ -118,8 +185,11 @@ func _vein(index: int, x: float, y: float, z: float, threshold: float) -> float:
 
 ## Which ore (if any) is in the stone at a spot.
 func ore_at(pos: Vector3) -> Ore:
-	var surface := base_height(pos.x, pos.z)
-	var w := ore_weights(pos.x, pos.y, pos.z, surface - pos.y, surface)
+	return _ore_in_cell(floori(pos.x), floori(pos.y), floori(pos.z), column_top(floori(pos.x), floori(pos.z)))
+
+
+func _ore_in_cell(x: int, y: int, z: int, top: int) -> Ore:
+	var w := ore_weights(x + 0.5, y + 0.5, z + 0.5, top - y, top)
 	var best := Ore.NONE
 	var best_w := 0.5
 	for i in 4:
@@ -129,25 +199,45 @@ func ore_at(pos: Vector3) -> Ore:
 	return best
 
 
-## Density of untouched ground: positive inside, negative in the air.
-func base_density(y: float, surface: float) -> float:
+## The untouched block in a cell. `top` is the column's highest ground block
+## and `steep` how many blocks the column stands above or below its neighbours.
+func base_block(x: int, y: int, z: int, top: int, steep: int) -> int:
+	if y > top:
+		return Block.AIR
 	if y <= WORLD_BOTTOM:
-		return 50.0
-	return surface - y
+		return Block.BEDROCK
+	var depth := top - y
+	# Beaches and the sea floor are sand.
+	if top <= int(SEA_LEVEL) + 1 and depth < 3:
+		return Block.SAND
+	if depth == 0:
+		if top + _detail.get_noise_2d(x, z) * 3.0 >= SNOW_LINE:
+			return Block.SNOW
+		return Block.STONE if steep >= 3 else Block.GRASS
+	if depth <= 3:
+		return Block.STONE if steep >= 4 else Block.DIRT
+	return ORE_BLOCKS[_ore_in_cell(x, y, z, top)]
+
+
+## The untouched water level in a cell (a source below sea level, else none).
+static func base_water(y: int, top: int) -> int:
+	return WATER_SOURCE if y < int(SEA_LEVEL) and y > top else 0
 
 
 ## A good place to start: dry land, not too steep or high, near the origin.
+## Returns the middle of the top of a grass block.
 func find_spawn() -> Vector3:
 	for ring in range(0, 60):
 		var steps := maxi(1, ring * 6)
 		for i in steps:
 			var angle := TAU * i / steps
-			var x := cos(angle) * ring * 12.0
-			var z := sin(angle) * ring * 12.0
-			var h := base_height(x, z)
-			if h > 2.0 and h < 12.0 and absf(base_height(x + 2, z) - h) < 1.0 and absf(base_height(x, z + 2) - h) < 1.0:
-				return Vector3(x, h, z)
-	return Vector3(0, base_height(0, 0), 0)
+			var x := floori(cos(angle) * ring * 12.0)
+			var z := floori(sin(angle) * ring * 12.0)
+			var h := column_top(x, z)
+			if h > 2 and h < 12 and absi(column_top(x + 1, z) - h) <= 1 and absi(column_top(x, z + 1) - h) <= 1 \
+					and absi(column_top(x - 1, z) - h) <= 1 and absi(column_top(x, z - 1) - h) <= 1:
+				return Vector3(x + 0.5, h + 1, z + 0.5)
+	return Vector3(0.5, column_top(0, 0) + 1, 0.5)
 
 
 ## The lowest and highest chunk layer (y) the ground surface touches in a column.
@@ -165,316 +255,394 @@ func surface_layers(column: Vector2i) -> Vector2i:
 	return Vector2i(floori((lo - 3.0) / n), floori((hi + 2.0) / n))
 
 
+## Column tops for a chunk and a one-cell rim around it: index (k * s + i) with
+## s = CHUNK_SIZE + 2, i and k from 0 (the rim at -1) to s - 1.
+func chunk_tops(coord: Vector3i) -> PackedInt32Array:
+	var n := CHUNK_SIZE
+	var s := n + 2
+	var tops := PackedInt32Array()
+	tops.resize(s * s)
+	for k in s:
+		for i in s:
+			tops[k * s + i] = column_top(coord.x * n + i - 1, coord.z * n + k - 1)
+	return tops
+
+
 # ------------------------------------------------------------------ meshing
 
-const _CORNERS := [
-	Vector3i(0, 0, 0), Vector3i(1, 0, 0), Vector3i(0, 1, 0), Vector3i(1, 1, 0),
-	Vector3i(0, 0, 1), Vector3i(1, 0, 1), Vector3i(0, 1, 1), Vector3i(1, 1, 1),
+## For each face: normal, then the two axes across it (u, v).
+const _FACES := [
+	[Vector3i(1, 0, 0), Vector3i(0, 0, 1), Vector3i(0, 1, 0)],
+	[Vector3i(-1, 0, 0), Vector3i(0, 0, 1), Vector3i(0, 1, 0)],
+	[Vector3i(0, 1, 0), Vector3i(1, 0, 0), Vector3i(0, 0, 1)],
+	[Vector3i(0, -1, 0), Vector3i(1, 0, 0), Vector3i(0, 0, 1)],
+	[Vector3i(0, 0, 1), Vector3i(1, 0, 0), Vector3i(0, 1, 0)],
+	[Vector3i(0, 0, -1), Vector3i(1, 0, 0), Vector3i(0, 1, 0)],
 ]
-const _EDGES := [
-	[0, 1], [2, 3], [4, 5], [6, 7],
-	[0, 2], [1, 3], [4, 6], [5, 7],
-	[0, 4], [1, 5], [2, 6], [3, 7],
-]
+const _QUAD := [Vector2i(0, 0), Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 1)]
+## Corner shade from how many blocks crowd it (Minecraft's soft corner shadows).
+const _AO := [0.5, 0.68, 0.84, 1.0]
+
+
+## The block id in an edited cell, or -1 when the cell is untouched.
+static func edited_block(edits: Dictionary, cell: Vector3i) -> int:
+	var n := CHUNK_SIZE
+	var owner := Vector3i(floori(float(cell.x) / n), floori(float(cell.y) / n), floori(float(cell.z) / n))
+	var chunk_edits: Dictionary = edits.get(owner, {})
+	return chunk_edits.get(cell, -1)
 
 
 ## Builds everything a chunk needs. Runs on a worker thread.
-## `edits` maps chunk coord (Vector3i) -> { sample (Vector3i) -> density }, and
-## must not be changed while this runs (the World only ever swaps in new copies).
-func generate_chunk(coord: Vector3i, edits: Dictionary) -> Dictionary:
+## `edits` maps chunk coord -> { cell: block id } and `water` maps chunk
+## coord -> { cell: water level }; neither may change while this runs (the
+## World only ever swaps in new copies).
+func generate_chunk(coord: Vector3i, edits: Dictionary, water: Dictionary = {}) -> Dictionary:
 	var n := CHUNK_SIZE
+	var s := n + 2
 	var origin := coord * n
-	var s := n + 4 # samples at local -1 .. n+2
 	var result := { "coord": coord, "empty": true, "props": {} }
-
-	# Ground height for every column.
-	var heights := PackedFloat32Array()
-	heights.resize(s * s)
-	var lo := INF
-	var hi := -INF
-	for k in s:
-		for i in s:
-			var h := base_height(origin.x + i - 1, origin.z + k - 1)
-			heights[k * s + i] = h
-			lo = minf(lo, h)
-			hi = maxf(hi, h)
+	var tops := chunk_tops(coord)
+	var lo := 1 << 30
+	var hi := -(1 << 30)
+	for t in tops:
+		lo = mini(lo, t)
+		hi = maxi(hi, t)
 
 	var touched := false
+	var wet := false
 	for dz in range(-1, 2):
 		for dy in range(-1, 2):
 			for dx in range(-1, 2):
-				if not (edits.get(coord + Vector3i(dx, dy, dz), {}) as Dictionary).is_empty():
+				var near := coord + Vector3i(dx, dy, dz)
+				if not (edits.get(near, {}) as Dictionary).is_empty():
 					touched = true
+				if not (water.get(near, {}) as Dictionary).is_empty():
+					wet = true
 
-	if coord.y == 0 and lo < SEA_LEVEL + 0.3:
-		_add_water(result, heights, s)
-	if coord.y == floori(lo / n) or coord.y == floori(hi / n) or (lo < origin.y + n and hi >= origin.y):
-		result["props"] = _scatter_props(coord, edits)
+	if lo < origin.y + n + 2 and hi >= origin.y - 2:
+		result["props"] = _scatter_props(coord, edits, tops)
 
-	var y0 := origin.y - 1
-	var y1 := origin.y + n + 2
-	var solid_all := lo > y1 + 1.0 and y0 > WORLD_BOTTOM + 1
-	var air_all := hi < y0 - 1.0 and y0 > WORLD_BOTTOM
+	var maybe_water := wet or (origin.y < int(SEA_LEVEL) and lo < mini(int(SEA_LEVEL), origin.y + n) - 1)
+	if maybe_water:
+		_add_water(result, coord, tops, edits, water)
+
+	var solid_all := lo > origin.y + n and origin.y - 1 > WORLD_BOTTOM
+	var air_all := hi < origin.y - 1
 	if not touched and (solid_all or air_all):
 		return result
 
-	# Density field.
-	var density := PackedFloat32Array()
-	density.resize(s * s * s)
-	var edited := PackedByteArray()
-	edited.resize(s * s * s)
+	# Which cells are solid, from one before the chunk to one after.
+	var solid := PackedByteArray()
+	solid.resize(s * s * s)
 	var any_solid := false
 	var any_air := false
 	for k in s:
 		for j in s:
+			var y := origin.y + j - 1
 			for i in s:
-				var w := origin + Vector3i(i - 1, j - 1, k - 1)
-				var d := base_density(w.y, heights[k * s + i])
+				var is_solid := y <= tops[k * s + i]
 				if touched:
-					var owner := Vector3i(floori(float(w.x) / n), floori(float(w.y) / n), floori(float(w.z) / n))
-					var chunk_edits: Dictionary = edits.get(owner, {})
-					if chunk_edits.has(w):
-						d = chunk_edits[w]
-						edited[(k * s + j) * s + i] = 1
-				density[(k * s + j) * s + i] = d
-				if d > 0.0:
+					var e := edited_block(edits, origin + Vector3i(i - 1, j - 1, k - 1))
+					if e >= 0:
+						is_solid = e != Block.AIR
+				solid[(k * s + j) * s + i] = 1 if is_solid else 0
+				if is_solid:
 					any_solid = true
 				else:
 					any_air = true
 	if not (any_solid and any_air):
 		return result
 
-	# One vertex per cell that the surface passes through.
-	var c := n + 3 # cells with min corner at local -1 .. n+1
-	var cell_vertex := PackedInt32Array()
-	cell_vertex.resize(c * c * c)
-	cell_vertex.fill(-1)
 	var verts := PackedVector3Array()
 	var normals := PackedVector3Array()
-	var cell_edited := PackedByteArray()
-	var corner := PackedFloat32Array()
-	corner.resize(8)
-	for ck in c:
-		for cj in c:
-			for ci in c:
-				var mask := 0
-				var any_edit := 0
-				for q in 8:
-					var o: Vector3i = _CORNERS[q]
-					var idx := ((ck + o.z) * s + (cj + o.y)) * s + (ci + o.x)
-					corner[q] = density[idx]
-					if corner[q] > 0.0:
-						mask |= 1 << q
-					any_edit |= edited[idx]
-				if mask == 0 or mask == 255:
-					continue
-				var sum := Vector3.ZERO
-				var crossings := 0
-				for e: Array in _EDGES:
-					var d0 := corner[e[0]]
-					var d1 := corner[e[1]]
-					if (d0 > 0.0) != (d1 > 0.0):
-						var t := d0 / (d0 - d1)
-						sum += Vector3(_CORNERS[e[0]]).lerp(Vector3(_CORNERS[e[1]]), t)
-						crossings += 1
-				var p := sum / crossings
-				# Density gradient points into the ground; the normal points out.
-				var gx := (corner[1] - corner[0]) + (corner[3] - corner[2]) + (corner[5] - corner[4]) + (corner[7] - corner[6])
-				var gy := (corner[2] - corner[0]) + (corner[3] - corner[1]) + (corner[6] - corner[4]) + (corner[7] - corner[5])
-				var gz := (corner[4] - corner[0]) + (corner[5] - corner[1]) + (corner[6] - corner[2]) + (corner[7] - corner[3])
-				var normal := -Vector3(gx, gy, gz).normalized()
-				cell_vertex[(ck * c + cj) * c + ci] = verts.size()
-				verts.append(Vector3(ci - 1, cj - 1, ck - 1) + p)
-				normals.append(normal)
-				cell_edited.append(any_edit)
-
-	# Two triangles for every edge the surface crosses, owned by this chunk.
+	var tangents := PackedFloat32Array()
+	var uv := PackedVector2Array()
+	var colors := PackedColorArray()
 	var indices := PackedInt32Array()
-	for lk in n:
-		for lj in n:
-			for li in n:
-				var here := density[((lk + 1) * s + (lj + 1)) * s + (li + 1)]
-				for axis in 3:
-					var step := Vector3i(1 if axis == 0 else 0, 1 if axis == 1 else 0, 1 if axis == 2 else 0)
-					var there := density[((lk + 1 + step.z) * s + (lj + 1 + step.y)) * s + (li + 1 + step.x)]
-					if (here > 0.0) == (there > 0.0):
+	var faces := PackedVector3Array()
+	for k in range(1, n + 1):
+		for j in range(1, n + 1):
+			for i in range(1, n + 1):
+				if solid[(k * s + j) * s + i] == 0:
+					continue
+				var block := -1
+				for face: Array in _FACES:
+					var nrm: Vector3i = face[0]
+					if solid[((k + nrm.z) * s + (j + nrm.y)) * s + (i + nrm.x)] == 1:
 						continue
-					# The four cells around this edge.
-					var a: Vector3i
-					var b: Vector3i
-					if axis == 0:
-						a = Vector3i(0, 1, 0); b = Vector3i(0, 0, 1)
-					elif axis == 1:
-						a = Vector3i(1, 0, 0); b = Vector3i(0, 0, 1)
-					else:
-						a = Vector3i(1, 0, 0); b = Vector3i(0, 1, 0)
-					var base := Vector3i(li + 1, lj + 1, lk + 1)
-					var q0 := _cell(cell_vertex, c, base - a - b)
-					var q1 := _cell(cell_vertex, c, base - b)
-					var q2 := _cell(cell_vertex, c, base)
-					var q3 := _cell(cell_vertex, c, base - a)
-					if q0 < 0 or q1 < 0 or q2 < 0 or q3 < 0:
-						continue
-					_add_tri(indices, verts, normals, q0, q1, q2)
-					_add_tri(indices, verts, normals, q0, q2, q3)
+					if block < 0:
+						block = _block_for_mesh(origin, i, j, k, tops, s, edits, touched)
+					_add_face(Vector3i(i - 1, j - 1, k - 1), face, block, solid, s, origin, verts, normals, tangents, uv, colors, indices, faces)
 	if indices.is_empty():
 		return result
-
-	# Surface look: grass, dirt, sand, stone, snow, deep stone and ore.
-	var count := verts.size()
-	var uv := PackedVector2Array()
-	var uv2 := PackedVector2Array()
-	var colors := PackedColorArray()
-	var tangents := PackedFloat32Array()
-	var custom := PackedFloat32Array()
-	uv.resize(count)
-	uv2.resize(count)
-	colors.resize(count)
-	tangents.resize(count * 4)
-	custom.resize(count * 4)
-	for v in count:
-		var lp := verts[v]
-		var wp := Vector3(origin) + lp
-		var nrm := normals[v]
-		var surface := _bilinear(heights, s, lp.x + 1.0, lp.z + 1.0)
-		var depth := surface - wp.y
-		var cut := cell_edited[v] == 1
-		var slope := 1.0 - clampf(nrm.y, 0.0, 1.0)
-		var sand := (1.0 - smoothstep(SEA_LEVEL + 0.8, SEA_LEVEL + 1.6, surface)) * (1.0 - smoothstep(1.5, 3.0, depth))
-		var rock := maxf(smoothstep(2.5, 3.5, depth), smoothstep(0.45, 0.7, slope) * (1.0 - sand))
-		var dirt := 0.0
-		if depth > 0.5 or cut or nrm.y < 0.55:
-			dirt = 1.0 - rock
-		elif moisture(wp.x, wp.z) < 0.16:
-			dirt = 0.35
-		var snow := 0.0
-		if depth < 0.6 and not cut:
-			snow = smoothstep(SNOW_LINE - 2.0, SNOW_LINE + 3.0, wp.y + _detail.get_noise_2d(wp.x, wp.z) * 3.0) * (1.0 - rock * 0.7)
-		var deep := smoothstep(40.0, 160.0, depth)
-		uv[v] = Vector2(dirt, moisture(wp.x, wp.z))
-		uv2[v] = Vector2(sand, rock)
-		colors[v] = Color(snow, deep, 0, 1)
-		var ore := ore_weights(wp.x, wp.y, wp.z, depth, surface)
-		custom[v * 4] = ore.x
-		custom[v * 4 + 1] = ore.y
-		custom[v * 4 + 2] = ore.z
-		custom[v * 4 + 3] = ore.w
-		var tangent := nrm.cross(Vector3.BACK if absf(nrm.z) < 0.9 else Vector3.RIGHT).normalized()
-		tangents[v * 4] = tangent.x
-		tangents[v * 4 + 1] = tangent.y
-		tangents[v * 4 + 2] = tangent.z
-		tangents[v * 4 + 3] = 1.0
-
-	var faces := PackedVector3Array()
-	faces.resize(indices.size())
-	for t in indices.size():
-		faces[t] = verts[indices[t]]
-
 	result["empty"] = false
 	result["vertices"] = verts
 	result["normals"] = normals
 	result["tangents"] = tangents
 	result["uv"] = uv
-	result["uv2"] = uv2
 	result["colors"] = colors
-	result["custom0"] = custom
 	result["indices"] = indices
 	result["faces"] = faces
 	return result
 
 
-func _cell(cell_vertex: PackedInt32Array, c: int, p: Vector3i) -> int:
-	if p.x < 0 or p.y < 0 or p.z < 0 or p.x >= c or p.y >= c or p.z >= c:
-		return -1
-	return cell_vertex[(p.z * c + p.y) * c + p.x]
+func _block_for_mesh(origin: Vector3i, i: int, j: int, k: int, tops: PackedInt32Array, s: int, edits: Dictionary, touched: bool) -> int:
+	var cell := origin + Vector3i(i - 1, j - 1, k - 1)
+	if touched:
+		var e := edited_block(edits, cell)
+		if e >= 0:
+			return e
+	var top := tops[k * s + i]
+	var steep := 0
+	for o: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+		steep = maxi(steep, absi(tops[(k + o.y) * s + i + o.x] - top))
+	return base_block(cell.x, cell.y, cell.z, top, steep)
 
 
-## Adds a triangle facing the same way as the surface normals.
-func _add_tri(indices: PackedInt32Array, verts: PackedVector3Array, normals: PackedVector3Array, a: int, b: int, c: int) -> void:
+## One square face of a block, with soft shading in the corners.
+func _add_face(cell: Vector3i, face: Array, block: int, solid: PackedByteArray, s: int, origin: Vector3i,
+		verts: PackedVector3Array, normals: PackedVector3Array, tangents: PackedFloat32Array, uv: PackedVector2Array,
+		colors: PackedColorArray, indices: PackedInt32Array, faces: PackedVector3Array) -> void:
+	var nrm: Vector3i = face[0]
+	var u: Vector3i = face[1]
+	var v: Vector3i = face[2]
+	var plane := Vector3(cell) + (Vector3(nrm) if nrm.x + nrm.y + nrm.z > 0 else Vector3.ZERO)
+	var out := cell + nrm + Vector3i.ONE # the cell in front, in solid-array coordinates
+	var wet := moisture(origin.x + cell.x, origin.z + cell.z)
+	var tangent := Vector3(0, 0, 1) if nrm.x != 0 else Vector3(1, 0, 0)
+	var base := verts.size()
+	var ao := PackedFloat32Array()
+	ao.resize(4)
+	for q in 4:
+		var c: Vector2i = _QUAD[q]
+		var su := u * (1 if c.x == 1 else -1)
+		var sv := v * (1 if c.y == 1 else -1)
+		var a := _solid_at(solid, s, out + su)
+		var b := _solid_at(solid, s, out + sv)
+		var corner := _solid_at(solid, s, out + su + sv)
+		var level := 0 if (a and b) else 3 - int(a) - int(b) - int(corner)
+		ao[q] = _AO[level]
+		verts.append(plane + Vector3(u) * c.x + Vector3(v) * c.y)
+		normals.append(Vector3(nrm))
+		tangents.append_array([tangent.x, tangent.y, tangent.z, 1.0])
+		uv.append(Vector2(block, wet))
+		colors.append(Color(ao[q], ao[q], ao[q], 1.0))
+	# Split the square along the brighter diagonal so shading looks even.
+	var order := [0, 1, 2, 0, 2, 3] if ao[0] + ao[2] >= ao[1] + ao[3] else [1, 2, 3, 1, 3, 0]
+	for t in 2:
+		_add_tri(indices, verts, Vector3(nrm), base + order[t * 3], base + order[t * 3 + 1], base + order[t * 3 + 2], faces)
+
+
+static func _solid_at(solid: PackedByteArray, s: int, p: Vector3i) -> bool:
+	if p.x < 0 or p.y < 0 or p.z < 0 or p.x >= s or p.y >= s or p.z >= s:
+		return false
+	return solid[(p.z * s + p.y) * s + p.x] == 1
+
+
+## Adds a triangle facing the way of `normal` (also to the collision faces).
+static func _add_tri(indices: PackedInt32Array, verts: PackedVector3Array, normal: Vector3, a: int, b: int, c: int, faces: PackedVector3Array) -> void:
 	var face := (verts[a] - verts[c]).cross(verts[a] - verts[b])
-	if face.dot(normals[a] + normals[b] + normals[c]) < 0.0:
-		indices.append(a); indices.append(c); indices.append(b)
-	else:
-		indices.append(a); indices.append(b); indices.append(c)
+	if face.dot(normal) < 0.0:
+		var t := b
+		b = c
+		c = t
+	indices.append(a); indices.append(b); indices.append(c)
+	faces.append(verts[a]); faces.append(verts[b]); faces.append(verts[c])
 
 
-func _bilinear(heights: PackedFloat32Array, s: int, x: float, z: float) -> float:
-	var fx := clampf(x, 0.0, s - 1.001)
-	var fz := clampf(z, 0.0, s - 1.001)
-	var ix := int(fx)
-	var iz := int(fz)
-	var tx := fx - ix
-	var tz := fz - iz
-	return lerpf(lerpf(heights[iz * s + ix], heights[iz * s + ix + 1], tx), lerpf(heights[(iz + 1) * s + ix], heights[(iz + 1) * s + ix + 1], tx), tz)
+# -------------------------------------------------------------------- water
 
-
-## Water surface over every column whose ground is below sea level.
-func _add_water(result: Dictionary, heights: PackedFloat32Array, s: int) -> void:
+## Water level in a cell (0 = none), from the snapshots. `top` is the
+## column's untouched top block.
+static func water_level(cell: Vector3i, top: int, edits: Dictionary, water: Dictionary) -> int:
+	var e := edited_block(edits, cell)
+	if e > 0 or (e < 0 and cell.y <= top):
+		return 0 # solid ground
 	var n := CHUNK_SIZE
-	var verts := PackedVector3Array()
-	var indices := PackedInt32Array()
-	for z in n:
-		for x in n:
-			var wet := false
-			for o: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]:
-				if heights[(z + 1 + o.y) * s + (x + 1 + o.x)] < SEA_LEVEL + 0.3:
-					wet = true
-			if not wet:
-				continue
-			var base := verts.size()
-			verts.append(Vector3(x, 0, z))
-			verts.append(Vector3(x + 1, 0, z))
-			verts.append(Vector3(x + 1, 0, z + 1))
-			verts.append(Vector3(x, 0, z + 1))
-			indices.append_array([base, base + 1, base + 2, base, base + 2, base + 3])
-	if not verts.is_empty():
-		result["water_vertices"] = verts
-		result["water_indices"] = indices
+	var owner := Vector3i(floori(float(cell.x) / n), floori(float(cell.y) / n), floori(float(cell.z) / n))
+	var chunk_water: Dictionary = water.get(owner, {})
+	if chunk_water.has(cell):
+		return chunk_water[cell]
+	return base_water(cell.y, top)
 
+
+## Top of the water in a cell, 0..1 of the block.
+static func water_height(level: int) -> float:
+	if level >= WATER_SOURCE:
+		return 0.875
+	return maxf(0.12, level / 8.0 * 0.875)
+
+
+## Water blocks: a top that slopes down as it flows away from its source, and
+## sides wherever it meets air. Safe to call on any thread.
+func _add_water(result: Dictionary, coord: Vector3i, tops: PackedInt32Array, edits: Dictionary, water: Dictionary) -> void:
+	var data := build_water(coord, tops, edits, water)
+	for key in data:
+		result[key] = data[key]
+
+
+## Just the water mesh of a chunk (used when water flows, on the main thread).
+func build_water(coord: Vector3i, tops: PackedInt32Array, edits: Dictionary, water: Dictionary) -> Dictionary:
+	var n := CHUNK_SIZE
+	var s := n + 2
+	var origin := coord * n
+	var levels := {} # local cell -> level, for this chunk plus a one-cell rim
+	var get_level := func(local: Vector3i) -> int:
+		if levels.has(local):
+			return levels[local]
+		var top := 0
+		if local.x >= -1 and local.z >= -1 and local.x <= n and local.z <= n:
+			top = tops[(local.z + 1) * s + local.x + 1]
+		else:
+			top = column_top(origin.x + local.x, origin.z + local.z)
+		var l := water_level(origin + local, top, edits, water)
+		levels[local] = l
+		return l
+	# Cells that can hold water: under the sea, plus any that flowing water reached.
+	var cells := {}
+	for k in n:
+		for i in n:
+			var top := tops[(k + 1) * s + i + 1]
+			for y in range(maxi(top + 1, origin.y), mini(int(SEA_LEVEL), origin.y + n)):
+				cells[Vector3i(i, y - origin.y, k)] = true
+	for c: Vector3i in (water.get(coord, {}) as Dictionary):
+		cells[c - origin] = true
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var indices := PackedInt32Array()
+	for local: Vector3i in cells:
+		var level: int = get_level.call(local)
+		if level <= 0:
+			continue
+		var above: int = get_level.call(local + Vector3i.UP)
+		# Corner heights: each corner averages the water around it.
+		var corner := PackedFloat32Array()
+		corner.resize(4)
+		for q in 4:
+			var c: Vector2i = _QUAD[q]
+			var total := 0.0
+			var count := 0
+			var full := above > 0
+			for dz in range(c.y - 1, c.y + 1):
+				for dx in range(c.x - 1, c.x + 1):
+					var p := local + Vector3i(dx, 0, dz)
+					var l: int = get_level.call(p)
+					if l > 0:
+						if get_level.call(p + Vector3i.UP) > 0:
+							full = true
+						total += water_height(l)
+						count += 1
+			corner[q] = 1.0 if full else total / maxi(count, 1)
+		var p0 := Vector3(local)
+		var top_pts := [p0 + Vector3(0, corner[0], 0), p0 + Vector3(1, corner[1], 0), p0 + Vector3(1, corner[2], 1), p0 + Vector3(0, corner[3], 1)]
+		if above <= 0:
+			_water_quad(verts, normals, indices, top_pts, Vector3.UP)
+		if get_level.call(local + Vector3i.DOWN) <= 0 and not _cell_solid_local(local + Vector3i.DOWN, origin, tops, s, edits):
+			_water_quad(verts, normals, indices, [p0, p0 + Vector3(1, 0, 0), p0 + Vector3(1, 0, 1), p0 + Vector3(0, 0, 1)], Vector3.DOWN)
+		# Sides against open air.
+		for side: Array in [[Vector3i(0, 0, -1), 0, 1], [Vector3i(1, 0, 0), 1, 2], [Vector3i(0, 0, 1), 2, 3], [Vector3i(-1, 0, 0), 3, 0]]:
+			var d: Vector3i = side[0]
+			var nb := local + d
+			if get_level.call(nb) > 0 or _cell_solid_local(nb, origin, tops, s, edits):
+				continue
+			var a: Vector3 = top_pts[side[1]]
+			var b: Vector3 = top_pts[side[2]]
+			_water_quad(verts, normals, indices, [Vector3(a.x, p0.y, a.z), Vector3(b.x, p0.y, b.z), b, a], Vector3(d))
+	var out := {}
+	if not verts.is_empty():
+		out["water_vertices"] = verts
+		out["water_normals"] = normals
+		out["water_indices"] = indices
+	return out
+
+
+func _cell_solid_local(local: Vector3i, origin: Vector3i, tops: PackedInt32Array, s: int, edits: Dictionary) -> bool:
+	var e := edited_block(edits, origin + local)
+	if e >= 0:
+		return e != Block.AIR
+	var n := CHUNK_SIZE
+	if local.x >= -1 and local.z >= -1 and local.x <= n and local.z <= n:
+		return origin.y + local.y <= tops[(local.z + 1) * s + local.x + 1]
+	return origin.y + local.y <= column_top(origin.x + local.x, origin.z + local.z)
+
+
+func _water_quad(verts: PackedVector3Array, normals: PackedVector3Array, indices: PackedInt32Array, pts: Array, normal: Vector3) -> void:
+	var base := verts.size()
+	for p: Vector3 in pts:
+		verts.append(p)
+		normals.append(normal)
+	var unused := PackedVector3Array()
+	_add_tri(indices, verts, normal, base, base + 1, base + 2, unused)
+	_add_tri(indices, verts, normal, base, base + 2, base + 3, unused)
+
+
+# -------------------------------------------------------------------- props
 
 ## Deterministic decoration: the same spot always grows the same things.
-## Candidates are picked per column, so each surface chunk keeps only the ones
-## whose ground height falls inside it.
-func _scatter_props(coord: Vector3i, edits: Dictionary) -> Dictionary:
+## Every prop stands in the middle of the top of a block.
+func _scatter_props(coord: Vector3i, edits: Dictionary, tops: PackedInt32Array) -> Dictionary:
 	var n := CHUNK_SIZE
+	var s := n + 2
 	var origin := coord * n
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(Vector3i(coord.x, coord.z, _seed))
 	var props := {}
 	for kind in TREE_KINDS + ["bush", "rock", "flowers"]:
 		props[kind] = []
-	var chunk_edits: Dictionary = edits.get(coord, {})
-	for i in 40:
-		var lx := rng.randf_range(0.5, n - 0.5)
-		var lz := rng.randf_range(0.5, n - 0.5)
+	var used := {}
+	for attempt in 70:
+		var cx := rng.randi_range(0, n - 1)
+		var cz := rng.randi_range(0, n - 1)
 		var roll := rng.randf()
 		var pick := rng.randf()
 		var yaw := rng.randf() * TAU
 		var size := rng.randf_range(0.8, 1.3)
-		var wx := origin.x + lx
-		var wz := origin.z + lz
-		var h := base_height(wx, wz)
-		if h < origin.y or h >= origin.y + n or h < SEA_LEVEL + 0.9:
+		var variant := "_v%d" % (rng.randi() % TreeBuilder.VARIANTS)
+		var top := tops[(cz + 1) * s + cx + 1]
+		var h := top + 1 # the prop stands on this height
+		if h < origin.y or h >= origin.y + n or h < int(SEA_LEVEL) + 1:
 			continue
-		var cell := Vector3i(roundi(wx), roundi(h), roundi(wz))
-		if not chunk_edits.is_empty() and (chunk_edits.has(cell) or chunk_edits.has(cell + Vector3i.DOWN) or chunk_edits.has(cell + Vector3i.UP)):
-			continue # dug out or built over
-		var slope := absf(base_height(wx + 1, wz) - base_height(wx - 1, wz)) + absf(base_height(wx, wz + 1) - base_height(wx, wz - 1))
+		if used.has(Vector2i(cx, cz)):
+			continue
+		var wx := origin.x + cx
+		var wz := origin.z + cz
+		# Gone if the ground under it was dug or something was built on it.
+		if edited_block(edits, Vector3i(wx, top, wz)) >= 0 or edited_block(edits, Vector3i(wx, h, wz)) >= 0:
+			continue
+		var steep := 0
+		for o: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			steep = maxi(steep, absi(tops[(cz + 1 + o.y) * s + cx + 1 + o.x] - top))
 		var wet := moisture(wx, wz)
 		var warm := temperature(wx, wz, h)
+		var kinds := lands(wx, wz)
+		var isle := island_amount(wx, wz) > 0.3
+		var block := base_block(wx, top, wz, top, steep)
 		var kind := ""
-		var variant := "_v%d" % (rng.randi() % TreeBuilder.VARIANTS)
-		if h < SEA_LEVEL + 1.6:
+		if block == Block.SAND:
 			# Beaches stay open, with the odd palm where it's warm.
 			if roll < 0.035 and warm > 0.5:
 				kind = "palm" + variant
 			elif roll < 0.07:
 				kind = "rock"
-		elif slope > 1.6 or h > SNOW_LINE:
-			kind = "rock" if roll < 0.25 else (("spruce" if pick < 0.6 else "pine") + variant if roll < 0.32 and h < SNOW_LINE + 4.0 else "")
+		elif block != Block.GRASS:
+			if roll < 0.25:
+				kind = "rock"
+			elif roll < 0.32 and block == Block.SNOW:
+				kind = ("spruce" if pick < 0.6 else "pine") + variant
+		elif isle:
+			# Little islands: palms, bushes and flowers.
+			if roll < 0.12:
+				kind = "palm" + variant
+			elif roll < 0.2:
+				kind = "bush"
+			elif roll < 0.26:
+				kind = "flowers"
 		else:
-			var forest := smoothstep(0.45, 0.7, wet)
-			if roll < 0.06 + forest * 0.34:
+			# Forests are thick with trees, plains are open fields with the odd
+			# lone tree, and meadows sit in between.
+			var forest := maxf(kinds.y, smoothstep(0.55, 0.8, wet) * 0.5)
+			var tree_chance := lerpf(0.035 + forest * 0.5, 0.006, kinds.x)
+			if roll < tree_chance:
 				var species := ""
 				if h < SEA_LEVEL + 4.0 and wet > 0.55 and pick < 0.45:
 					species = "willow" # by the water
@@ -487,14 +655,17 @@ func _scatter_props(coord: Vector3i, edits: Dictionary) -> Dictionary:
 				else:
 					species = "oak" if pick < 0.35 else ("apple_tree" if pick < 0.6 else ("cherry" if pick < 0.8 else "maple"))
 				kind = species + variant
-			elif roll < 0.38:
-				kind = "bush" if pick < 0.5 else ""
-			elif roll < 0.42:
+			elif roll < tree_chance + 0.04 + forest * 0.05:
+				kind = "bush" if pick < 0.6 else ""
+			elif roll < tree_chance + 0.07 + forest * 0.05 and kinds.x < 0.5:
 				kind = "rock"
-			elif _flowers.get_noise_2d(wx, wz) > 0.25 and wet < 0.7:
+			elif _flowers.get_noise_2d(wx, wz) > lerpf(0.25, -0.15, kinds.x) and wet < 0.75 and roll < 0.75:
 				kind = "flowers"
 		if kind == "":
 			continue
+		used[Vector2i(cx, cz)] = true
 		var basis := Basis(Vector3.UP, yaw).scaled(Vector3.ONE * size)
-		props[kind].append(Transform3D(basis, Vector3(lx, h - origin.y - 0.05, lz)))
+		# Rocks sit a little into the block so they look settled, not perched.
+		var sink := 0.18 if kind == "rock" else 0.0
+		props[kind].append(Transform3D(basis, Vector3(cx + 0.5, h - origin.y - sink, cz + 0.5)))
 	return props

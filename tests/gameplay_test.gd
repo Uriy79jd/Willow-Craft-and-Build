@@ -36,15 +36,101 @@ func _run() -> void:
 	var kind: String = main._kind(hit)
 	_check(kind == "ground", "the crosshair is on the ground (%s)" % kind)
 
-	# Dig by hand.
+	# Dig by hand: one whole block goes, and it drops.
 	var material: StringName = world.ground_material((hit["position"] as Vector3) - (hit["normal"] as Vector3) * 0.4)
 	var pickups_before := _count_pickups(world)
-	var before: float = world.density_at(Vector3i(((hit["position"] as Vector3) - (hit["normal"] as Vector3) * 0.3).round()))
+	var cell: Vector3i = main._hit_cell(hit, kind)
+	var before: int = world.block_at(cell)
 	main._break(hit, kind, material)
 	await get_tree().physics_frame
-	var after: float = world.density_at(Vector3i(((hit["position"] as Vector3) - (hit["normal"] as Vector3) * 0.3).round()))
-	_check(after < before, "digging removes ground (%.2f -> %.2f)" % [before, after])
+	var after: int = world.block_at(cell)
+	_check(before != TerrainGenerator.Block.AIR and after == TerrainGenerator.Block.AIR, "digging removes one block (%d -> %d)" % [before, after])
 	_check(_count_pickups(world) > pickups_before, "digging drops %s" % material)
+	# Put a soil block back in the hole.
+	_check(world.set_block(cell, TerrainGenerator.Block.DIRT) == TerrainGenerator.Block.AIR and world.block_at(cell) == TerrainGenerator.Block.DIRT, "a soil block can be placed back")
+	_check(Items.is_placeable(&"soil"), "soil is a placeable block")
+	_check(game.mine_time(&"soil") >= 0.9, "breaking soil by hand takes about a second (%.2f s)" % game.mine_time(&"soil"))
+
+	# Water: dig a hole next to the sea or a river and it fills.
+	var water_cell := _find_shore(world, player.global_position)
+	if water_cell != Vector3i(9999, 0, 0):
+		world.set_block(water_cell, TerrainGenerator.Block.AIR)
+		for i in 40:
+			await get_tree().process_frame
+			world._tick_water()
+		_check(world.water_at(water_cell) > 0, "water flows into a hole dug next to it (level %d)" % world.water_at(water_cell))
+	else:
+		print("SKIP  no water near the start")
+
+	# Touch: the joystick on the left moves you.
+	var touch: Node = main.hud.touch
+	_check(touch != null, "touch controls exist")
+	if touch:
+		var start: Vector3 = player.global_position
+		var home: Vector2 = touch.stick_home()
+		var press := InputEventScreenTouch.new()
+		press.index = 3
+		press.position = home
+		press.pressed = true
+		Input.parse_input_event(press)
+		await get_tree().process_frame
+		var drag := InputEventScreenDrag.new()
+		drag.index = 3
+		drag.position = home + Vector2(0, -80)
+		drag.relative = Vector2(0, -80)
+		Input.parse_input_event(drag)
+		for i in 40:
+			await get_tree().physics_frame
+		var moved := Vector2(player.global_position.x - start.x, player.global_position.z - start.z).length()
+		var lift := InputEventScreenTouch.new()
+		lift.index = 3
+		lift.position = home + Vector2(0, -80)
+		lift.pressed = false
+		Input.parse_input_event(lift)
+		await get_tree().process_frame
+		_check(moved > 0.5, "the on-screen joystick walks you (%.2f m)" % moved)
+
+	# A menu blocks jumping, and B closes it.
+	main.hud.toggle_inventory()
+	await get_tree().process_frame
+	_check(game.ui_open, "opening the inventory pauses gameplay input")
+	Input.action_press("jump")
+	for i in 10:
+		await get_tree().physics_frame
+	Input.action_release("jump")
+	_check(player.is_on_floor() or player.velocity.y <= 0.1, "A / Cross in the inventory doesn't jump")
+	var b := InputEventJoypadButton.new()
+	b.button_index = JOY_BUTTON_B
+	b.pressed = true
+	Input.parse_input_event(b)
+	await get_tree().process_frame
+	var b_up := InputEventJoypadButton.new()
+	b_up.button_index = JOY_BUTTON_B
+	b_up.pressed = false
+	Input.parse_input_event(b_up)
+	await get_tree().process_frame
+	_check(not main.hud.is_inventory_open() and not game.ui_open, "B / Circle closes the inventory")
+
+	# Sand with nothing under it falls, like Minecraft.
+	var sc: Vector3i = world.cell_of(player.global_position) + Vector3i(2, 4, 2)
+	world.set_block(sc, TerrainGenerator.Block.SAND)
+	for i in 120:
+		await get_tree().process_frame
+		world._tick_falling()
+		if world.block_at(sc) == TerrainGenerator.Block.AIR and world._falling.is_empty():
+			break
+	var landed := false
+	for y in range(sc.y, sc.y - 12, -1):
+		if world.block_at(Vector3i(sc.x, y, sc.z)) == TerrainGenerator.Block.SAND:
+			landed = world.is_solid_cell(Vector3i(sc.x, y - 1, sc.z))
+			break
+	_check(world.block_at(sc) == TerrainGenerator.Block.AIR and landed, "sand falls down to the ground")
+
+	# A vein of ore comes out together.
+	var v0: Vector3i = world.cell_of(player.global_position) + Vector3i(-3, -6, -3)
+	for c in [v0, v0 + Vector3i(1, 0, 0), v0 + Vector3i(1, 1, 0), v0 + Vector3i(2, 1, 1)]:
+		world.set_block(c, TerrainGenerator.Block.IRON)
+	_check(world.ore_vein(v0).size() >= 4, "touching iron blocks count as one vein (%d)" % world.ore_vein(v0).size())
 
 	# Mining stone needs a pickaxe.
 	_check(game.mine_time(&"stone") < 0.0, "stone can't be mined by hand")
@@ -142,6 +228,33 @@ func _count_pickups(world: World) -> int:
 		if c.get_script() == World.PICKUP:
 			n += 1
 	return n
+
+
+func _find_touch(node: Node) -> Node:
+	if node.has_method("stick_home"):
+		return node
+	for c in node.get_children():
+		var f := _find_touch(c)
+		if f:
+			return f
+	return null
+
+
+func _find_shore(world: World, from: Vector3) -> Vector3i:
+	var c := world.cell_of(from)
+	for r in range(1, 60):
+		for dz in range(-r, r + 1):
+			for dx in [-r, r]:
+				for pair in [[dx, dz], [dz, dx]]:
+					var x: int = c.x + pair[0]
+					var z: int = c.z + pair[1]
+					var top: int = world.top_at(x, z)
+					var cell := Vector3i(x, top, z)
+					if top < 0 and world.block_at(cell) != TerrainGenerator.Block.BEDROCK:
+						for n in [Vector3i(1, 0, 0), Vector3i(-1, 0, 0), Vector3i(0, 0, 1), Vector3i(0, 0, -1)]:
+							if world.water_at(cell + n) > 0:
+								return cell
+	return Vector3i(9999, 0, 0)
 
 
 func _nearest_tree(world: World, from: Vector3) -> Array:

@@ -2,7 +2,7 @@ class_name Items
 extends RefCounted
 ## Every item the player can hold, in inventory order. Building items come from
 ## data/building.json: one item per material and shape (e.g. &"brick_stairs")
-## plus furniture. kinds: piece, furniture, mound, axe, pickaxe, resource.
+## plus furniture. kinds: piece, furniture, block (ground blocks), axe, pickaxe, resource.
 
 const TABS := [
 	["build", "Building"],
@@ -41,7 +41,7 @@ static func icon(id: StringName) -> Texture2D:
 
 
 static func is_placeable(id: StringName) -> bool:
-	return get_item(id).get("kind", "") in ["piece", "furniture", "mound"]
+	return get_item(id).get("kind", "") in ["piece", "furniture", "block"]
 
 
 static func _add(id: StringName, info: Dictionary) -> void:
@@ -64,13 +64,13 @@ static func _register() -> void:
 		# Hidden ones (an open door) only exist in the world, never in your pockets.
 		_add(StringName(fid), { "name": fur["name"], "kind": "furniture", "furniture": fid,
 			"tab": "" if fur.get("hidden", false) else "home" })
-	_add(&"soil", { "name": "Soil", "kind": "mound", "tab": "nature" })
+	_add(&"soil", { "name": "Soil", "kind": "block", "tab": "nature" })
 	_add(&"sticks", { "name": "Sticks", "kind": "resource", "tab": "nature" })
 	_add(&"leaves", { "name": "Leaves", "kind": "resource", "tab": "nature" })
 	_add(&"apples", { "name": "Apple", "kind": "resource", "tab": "nature" })
 	_add(&"wood", { "name": "Wood", "kind": "resource", "tab": "nature" })
-	_add(&"sand", { "name": "Sand", "kind": "resource", "tab": "nature" })
-	_add(&"stone", { "name": "Stone", "kind": "resource", "tab": "nature" })
+	_add(&"sand", { "name": "Sand", "kind": "block", "tab": "nature" })
+	_add(&"stone", { "name": "Stone", "kind": "block", "tab": "nature" })
 	_add(&"coal", { "name": "Coal", "kind": "resource", "tab": "nature" })
 	_add(&"copper_ore", { "name": "Copper ore", "kind": "resource", "tab": "nature" })
 	_add(&"iron_ore", { "name": "Iron ore", "kind": "resource", "tab": "nature" })

@@ -233,7 +233,7 @@ static func model_mesh(item_id: StringName) -> ArrayMesh:
 		var glassy := (item["material"] as String).begins_with("glass")
 		frame = FRAME_PAINT if glassy else item["material"]
 		glass = item["material"] if glassy else "glass_clear"
-	elif item.get("kind") in ["axe", "pickaxe", "resource", "mound"]:
+	elif item.get("kind") in ["axe", "pickaxe", "resource", "block"]:
 		model = "items/" + String(item_id)
 	var path := "res://models/%s.glb" % model
 	if model == "" or not ResourceLoader.exists(path):

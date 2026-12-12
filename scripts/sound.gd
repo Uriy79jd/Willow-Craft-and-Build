@@ -76,11 +76,13 @@ static func family(item_id: StringName) -> String:
 	return "stone"
 
 
-## Footstep sound for terrain material from World.ground_material.
-static func step_for_ground(material: StringName, near_surface: bool) -> StringName:
-	match material:
-		&"sand":
+## Footstep sound for a ground block (TerrainGenerator.Block).
+static func step_for_block(block: int) -> StringName:
+	match block:
+		TerrainGenerator.Block.GRASS:
+			return &"step_grass"
+		TerrainGenerator.Block.DIRT, TerrainGenerator.Block.SNOW:
+			return &"step_soil"
+		TerrainGenerator.Block.SAND:
 			return &"step_sand"
-		&"soil":
-			return &"step_grass" if near_surface else &"step_soil"
 	return &"step_stone"
