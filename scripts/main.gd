@@ -192,9 +192,32 @@ func _ray_from_screen(screen_pos: Vector2) -> Dictionary:
 	var length := reach + from.distance_to(eye)
 	var query := PhysicsRayQueryParameters3D.create(from, from + dir * length, RAY_MASK, [player.get_rid()])
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
-	if hit.is_empty() or (hit["position"] as Vector3).distance_to(eye) > reach + 0.5:
-		return {}
-	return hit
+	if not hit.is_empty() and (hit["position"] as Vector3).distance_to(eye) > reach + 0.5:
+		hit = {}
+	# Grass and flowers have no solid body: walk the ray through the spaces
+	# in front of whatever it hit and see if it passes through a plant.
+	var max_t := from.distance_to(hit["position"]) if not hit.is_empty() else length
+	var plant := _plant_along(from, dir, max_t, eye, reach)
+	return plant if not plant.is_empty() else hit
+
+
+func _plant_along(from: Vector3, dir: Vector3, max_t: float, eye: Vector3, reach: float) -> Dictionary:
+	var t := 0.0
+	while t < max_t:
+		var p := from + dir * t
+		t += 0.04
+		if p.distance_to(eye) > reach + 0.5:
+			continue
+		var cell := world.cell_of(p)
+		for down in 2:
+			var root := cell - Vector3i(0, down, 0)
+			var kind := world.plant_at(root)
+			if kind == "":
+				continue
+			var local := p - Vector3(root)
+			if local.x > 0.12 and local.x < 0.88 and local.z > 0.12 and local.z < 0.88 and local.y < Plants.height(kind):
+				return { "plant": root, "plant_kind": kind, "position": p, "normal": Vector3.UP }
+	return {}
 
 
 ## Where a tap or hold aims: the crosshair, or the touched spot.
@@ -210,6 +233,8 @@ func _ray_from_center() -> Dictionary:
 func _kind(hit: Dictionary) -> String:
 	if hit.is_empty():
 		return ""
+	if hit.has("plant"):
+		return "plant"
 	if not world.tree_from_hit(hit).is_empty():
 		return "tree"
 	if world.build.is_build_body(hit["collider"]):
@@ -225,6 +250,8 @@ func _kind(hit: Dictionary) -> String:
 func _use(hit: Dictionary) -> void:
 	var kind := _kind(hit)
 	if kind == "":
+		return
+	if kind == "plant" and Game.held_info().get("kind", "") == "plant":
 		return
 	if kind == "tree":
 		var tree := world.tree_from_hit(hit)
@@ -251,6 +278,8 @@ func _use(hit: Dictionary) -> void:
 			_place_piece(hit, kind, item)
 		"block":
 			_place_block(hit, kind, item)
+		"plant":
+			_place_plant(hit, kind, item)
 		"axe", "pickaxe":
 			hud.show_toast("Hold to use your %s." % String(info["name"]).to_lower())
 		"":
@@ -262,6 +291,8 @@ func _use(hit: Dictionary) -> void:
 
 ## The cell a hit points at (the block you'd break).
 func _hit_cell(hit: Dictionary, kind: String) -> Vector3i:
+	if kind == "plant":
+		return hit["plant"]
 	if kind == "build":
 		return world.build.cell_from_hit(hit["position"], hit["normal"])
 	return world.cell_of((hit["position"] as Vector3) - (hit["normal"] as Vector3) * 0.01)
@@ -269,6 +300,9 @@ func _hit_cell(hit: Dictionary, kind: String) -> Vector3i:
 
 ## The empty cell in front of the face you point at (where a block goes).
 func _place_cell(hit: Dictionary, kind: String) -> Vector3i:
+	# Placing at a plant puts the block where the plant grows, replacing it.
+	if kind == "plant":
+		return hit["plant"]
 	return _hit_cell(hit, kind) + Vector3i((hit["normal"] as Vector3).round())
 
 
@@ -292,6 +326,7 @@ func _place_piece(hit: Dictionary, kind: String, item: StringName) -> void:
 		return
 	if not world.build.place(cell, item, camera.build_rotation()):
 		return
+	world.break_plant(cell)
 	if not Game.is_creative():
 		Game.add_item(item, -1)
 	Sound.block(Sound.group_for_item(item), &"place", Vector3(cell) + Vector3(0.5, 0.5, 0.5))
@@ -310,6 +345,22 @@ func _place_block(hit: Dictionary, kind: String, item: StringName) -> void:
 	if world.set_block(cell, block) < 0:
 		return
 	Sound.block(Sound.group_for_item(item), &"place", Vector3(cell) + Vector3(0.5, 0.5, 0.5))
+	if not Game.is_creative():
+		Game.add_item(item, -1)
+	player.punch()
+
+
+## Plants grass or a flower on top of the grass or soil block you point at.
+func _place_plant(hit: Dictionary, kind: String, item: StringName) -> void:
+	if kind != "ground" or (hit["normal"] as Vector3).y < 0.5:
+		return
+	if not Game.is_creative() and Game.count(item) <= 0:
+		return
+	var cell := _place_cell(hit, kind)
+	if not world.plant(cell, String(item)):
+		hud.show_toast("Plants grow on grass or soil.")
+		return
+	Sound.block(&"grass", &"place", Vector3(cell) + Vector3(0.5, 0.2, 0.5))
 	if not Game.is_creative():
 		Game.add_item(item, -1)
 	player.punch()
@@ -346,6 +397,10 @@ func _update_hold(delta: float) -> void:
 	var needed := -1.0
 	var ground_material := &""
 	match kind:
+		"plant":
+			# Grass and flowers break at a touch, like Minecraft.
+			key = "plant:%s" % hit["plant"]
+			needed = 0.05
 		"tree":
 			var tree := world.tree_from_hit(hit)
 			key = "tree:%s" % tree[0].trees[tree[1]]["key"]
@@ -372,7 +427,7 @@ func _update_hold(delta: float) -> void:
 	_hold["progress"] += delta / needed
 	# The quiet, low tapping while you break something, every 0.2 s.
 	_hold["tick"] = _hold.get("tick", 0.0) - delta
-	if _hold["tick"] <= 0.0 and kind != "tree":
+	if _hold["tick"] <= 0.0 and kind != "tree" and kind != "plant":
 		_hold["tick"] = 0.2
 		var tick_cell := _hit_cell(hit, kind)
 		var tick_group := Sound.group_for_item(world.build.item_at(tick_cell)) if kind == "build" else Sound.group_for_block(world.block_at(tick_cell))
@@ -409,6 +464,15 @@ func _cant_mine_text(material: StringName) -> String:
 func _break(hit: Dictionary, kind: String, material: StringName) -> void:
 	player.punch()
 	match kind:
+		"plant":
+			var cell: Vector3i = hit["plant"]
+			var plant := world.break_plant(cell)
+			if plant == "":
+				return
+			var at := Vector3(cell) + Vector3(0.5, 0.3, 0.5)
+			Sound.block(&"grass", &"break", at)
+			if not Game.is_creative():
+				world.spawn_pickup(StringName(plant), at, Vector3(randf_range(-0.6, 0.6), 2.0, randf_range(-0.6, 0.6)))
 		"tree":
 			var tree := world.tree_from_hit(hit)
 			if Game.chops_needed() > 0:
@@ -511,6 +575,12 @@ func _update_outline() -> void:
 	if kind == "build" or kind == "ground":
 		_outline.global_position = Vector3(_hit_cell(hit, kind)) + Vector3(0.5, 0.5, 0.5)
 		_outline.scale = Vector3.ONE
+		_outline.visible = true
+	elif kind == "plant":
+		# A smaller box around the plant, like Minecraft's.
+		var h := minf(Plants.height(hit["plant_kind"]), 1.0)
+		_outline.global_position = Vector3(hit["plant"]) + Vector3(0.5, h * 0.5, 0.5)
+		_outline.scale = Vector3(0.76, h, 0.76)
 		_outline.visible = true
 
 

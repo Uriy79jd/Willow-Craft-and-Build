@@ -69,11 +69,17 @@ func _run() -> void:
 	var done := 0
 	for id: StringName in Items.ordered():
 		var info := Items.get_item(id)
-		if not (info.get("kind") in ["piece", "furniture", "axe", "pickaxe", "resource", "block"]) or info.get("tab", "") == "":
+		if not (info.get("kind") in ["piece", "furniture", "axe", "pickaxe", "resource", "block", "plant"]) or info.get("tab", "") == "":
 			continue
 		if not wanted.is_empty() and not wanted.has(String(id)):
 			continue
-		var mesh := Blocks.mesh(id) if info.get("kind") in ["piece", "furniture"] else Blocks.model_mesh(id)
+		var mesh: Mesh
+		if info.get("kind") == "plant":
+			mesh = Plants.mesh(String(id))
+		elif info.get("kind") in ["piece", "furniture"]:
+			mesh = Blocks.mesh(id)
+		else:
+			mesh = Blocks.model_mesh(id)
 		if mesh == null:
 			continue
 		holder.mesh = mesh
@@ -84,6 +90,8 @@ func _run() -> void:
 		var dir := Vector3(-0.62, 0.55, -0.88).normalized()
 		if info.get("kind") in ["axe", "pickaxe"]:
 			dir = Vector3(-0.18, 0.12, -1.0).normalized()   # tools face you, like on a label
+		elif info.get("kind") == "plant":
+			dir = Vector3(-0.3, 0.32, -1.0).normalized()
 		elif info.get("kind") in ["resource", "block"]:
 			dir = Vector3(-0.35, 0.5, -1.0).normalized()
 		cam.position = mid + dir * 6.0

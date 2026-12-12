@@ -23,7 +23,12 @@ func setup(item_id: StringName, world: Node, velocity: Vector3) -> void:
 	_world = world
 	_velocity = velocity
 	var kind: String = Items.get_item(item_id).get("kind", "")
-	if kind in ["piece", "furniture"]:
+	if kind == "plant":
+		var plant := Plants.mesh(String(item_id))
+		_mesh.mesh = plant
+		_mesh.scale = Vector3.ONE * (0.42 / maxf(plant.get_aabb().size.y, 0.3))
+		_mesh.position.y = -0.18
+	elif kind in ["piece", "furniture"]:
 		# A little copy of the piece itself, like Minecraft's dropped blocks.
 		var tall := Blocks.height(Items.get_item(item_id))
 		_mesh.mesh = Blocks.mesh(item_id)

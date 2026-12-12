@@ -592,7 +592,7 @@ func _scatter_props(coord: Vector3i, edits: Dictionary, tops: PackedInt32Array) 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(Vector3i(coord.x, coord.z, _seed))
 	var props := {}
-	for kind in TREE_KINDS + ["bush", "rock", "flowers"]:
+	for kind in TREE_KINDS + ["bush", "rock"]:
 		props[kind] = []
 	var used := {}
 	for attempt in 70:
@@ -640,8 +640,6 @@ func _scatter_props(coord: Vector3i, edits: Dictionary, tops: PackedInt32Array) 
 				kind = "palm" + variant
 			elif roll < 0.2:
 				kind = "bush"
-			elif roll < 0.26:
-				kind = "flowers"
 		else:
 			# Forests are thick with trees, plains are open fields with the odd
 			# lone tree, and meadows sit in between.
@@ -664,8 +662,6 @@ func _scatter_props(coord: Vector3i, edits: Dictionary, tops: PackedInt32Array) 
 				kind = "bush" if pick < 0.6 else ""
 			elif roll < tree_chance + 0.07 + forest * 0.05 and kinds.x < 0.5:
 				kind = "rock"
-			elif _flowers.get_noise_2d(wx, wz) > lerpf(0.25, -0.15, kinds.x) and wet < 0.75 and roll < 0.75:
-				kind = "flowers"
 		if kind == "":
 			continue
 		used[Vector2i(cx, cz)] = true
@@ -673,32 +669,34 @@ func _scatter_props(coord: Vector3i, edits: Dictionary, tops: PackedInt32Array) 
 		# Rocks sit a little into the block so they look settled, not perched.
 		var sink := 0.18 if kind == "rock" else 0.0
 		props[kind].append(Transform3D(basis, Vector3(cx + 0.5, h - origin.y - sink, cz + 0.5)))
-	_scatter_grass(props, used, origin, edits, tops)
+	_scatter_plants(props, used, origin, edits, tops)
 	return props
 
 
-## Grass tufts on most open grass blocks. Plains and meadows are the lushest.
-## Each tuft also gets a colour (dry to lush) to match the block it grows on.
-func _scatter_grass(props: Dictionary, used: Dictionary, origin: Vector3i, edits: Dictionary, tops: PackedInt32Array) -> void:
+## Grass and flowers on open grass blocks, one plant per block like
+## Minecraft's. Flowers grow in patches of one kind; plains and meadows have
+## the most tall grass. Each plant: [cell in the chunk, kind, tint, yaw, size, offset].
+func _scatter_plants(props: Dictionary, used: Dictionary, origin: Vector3i, edits: Dictionary, tops: PackedInt32Array) -> void:
 	var n := CHUNK_SIZE
 	var s := n + 2
-	var tufts: Array = []
-	var tints: Array = []
+	var plants: Array = []
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(Vector3i(origin.x * 7 + 1, origin.z * 13 + 5, _seed + 99))
+	# Short flowers are twice as common as tall ones.
+	var flowers: Array = Plants.SHORT_FLOWERS + Plants.SHORT_FLOWERS + Plants.TALL_FLOWERS
 	for cz in n:
 		for cx in n:
-			# Always draw the same numbers per column so tufts never shift.
+			# Always draw the same numbers per column so plants never shift.
 			var roll := rng.randf()
-			var jitter := Vector2(rng.randf_range(-0.22, 0.22), rng.randf_range(-0.22, 0.22))
+			var pick := rng.randf()
+			var jitter := Vector2(rng.randf_range(-0.12, 0.12), rng.randf_range(-0.12, 0.12))
 			var yaw := rng.randf() * TAU
-			var size := rng.randf_range(0.75, 1.25)
-			var twin := rng.randf()
+			var size := rng.randf_range(0.85, 1.15)
 			var top := tops[(cz + 1) * s + cx + 1]
 			var h := top + 1
 			if h < origin.y or h >= origin.y + n or h < int(SEA_LEVEL) + 1:
 				continue
-			if roll > 0.72 or used.has(Vector2i(cx, cz)):
+			if roll > 0.8 or used.has(Vector2i(cx, cz)):
 				continue
 			var wx := origin.x + cx
 			var wz := origin.z + cz
@@ -710,17 +708,19 @@ func _scatter_grass(props: Dictionary, used: Dictionary, origin: Vector3i, edits
 			if base_block(wx, top, wz, top, steep) != Block.GRASS:
 				continue
 			var open := lands(wx, wz).x
-			if roll > lerpf(0.42, 0.72, open):
+			var kind := ""
+			var tint := Color.WHITE
+			var patch := _flowers.get_noise_2d(wx, wz)
+			if patch > 0.32 - open * 0.2 and roll < 0.42:
+				# One kind per patch, picked from where the patch is.
+				var which := absi(hash(Vector2i(floori(wx / 9.0), floori(wz / 9.0)) + Vector2i(_seed, 0)))
+				kind = flowers[which % flowers.size()]
+				if pick < 0.2:
+					kind = flowers[(which + 1) % flowers.size()]
+			elif roll < lerpf(0.45, 0.8, open):
+				kind = "tall_grass" if pick < 0.08 + open * 0.2 else "short_grass"
+				tint = GRASS_DRY.lerp(GRASS_LUSH, moisture(wx, wz))
+			else:
 				continue
-			var wet := moisture(wx, wz)
-			var tint := GRASS_DRY.lerp(GRASS_LUSH, wet)
-			var spots := [jitter]
-			if twin < 0.35:
-				spots.append(-jitter * 0.8 + Vector2(0.05, -0.05))
-			for spot: Vector2 in spots:
-				var basis := Basis(Vector3.UP, yaw).scaled(Vector3.ONE * size)
-				tufts.append(Transform3D(basis, Vector3(cx + 0.5 + spot.x, h - origin.y, cz + 0.5 + spot.y)))
-				tints.append(tint)
-				yaw += 1.9
-	props["grass"] = tufts
-	props["grass_tints"] = tints
+			plants.append([Vector3i(cx, h - origin.y, cz), kind, tint, yaw, size, jitter])
+	props["plants"] = plants

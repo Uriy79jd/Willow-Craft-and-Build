@@ -218,6 +218,51 @@ func _run() -> void:
 			_check(false, "tree %s has bark and leaves" % k)
 	_check(true, "all %d tree kinds build" % TreeBuilder.all_kinds().size())
 
+	# Grass and flowers: they grow on their own, break with a hit, drop, and
+	# can be planted again on grass.
+	var plant_counts := {}
+	var a_plant := Vector3i(9999, 0, 0)
+	for c in world.get_children():
+		if c is TerrainChunk:
+			for pc: Vector3i in (c as TerrainChunk).plants:
+				var pk: String = (c as TerrainChunk).plants[pc][0]
+				plant_counts[pk] = plant_counts.get(pk, 0) + 1
+				if a_plant.x == 9999:
+					a_plant = pc
+	print("  plants near the start: ", plant_counts)
+	_check(plant_counts.get("short_grass", 0) > 50, "short grass grows on grass blocks")
+	_check(plant_counts.size() >= 3, "there are different kinds of plants (%d)" % plant_counts.size())
+	for pid: String in Plants.all():
+		if Plants.mesh(pid).get_surface_count() != 1 or Plants.mesh(pid).get_aabb().size.y < 0.1:
+			_check(false, "%s has a shape" % pid)
+	_check(true, "all %d grass and flower kinds build" % Plants.all().size())
+	if a_plant.x != 9999:
+		game.set_mode(Game.Mode.SURVIVAL)
+		var pk := world.plant_at(a_plant)
+		var before_pickups := _count_pickups(world)
+		var aim := { "plant": a_plant, "plant_kind": pk, "position": Vector3(a_plant) + Vector3(0.5, 0.1, 0.5), "normal": Vector3.UP }
+		main._break(aim, "plant", &"")
+		await get_tree().process_frame
+		_check(world.plant_at(a_plant) == "" and _count_pickups(world) > before_pickups, "hitting %s breaks it and drops it" % pk)
+		_check(world.plant(a_plant, "poppy") and world.plant_at(a_plant) == "poppy", "a poppy can be planted on grass")
+		world.set_block(a_plant, TerrainGenerator.Block.DIRT)
+		_check(world.plant_at(a_plant) == "", "a block put on a flower replaces it")
+		var saved_plants: Dictionary = world.save_state()["plants"]
+		_check(saved_plants.has(a_plant), "broken and planted flowers are saved")
+	# Aiming: a ray straight down onto a plant finds the plant, not the ground.
+	var probe := Vector3i(9999, 0, 0)
+	for c in world.get_children():
+		if c is TerrainChunk:
+			for pc: Vector3i in (c as TerrainChunk).plants:
+				probe = pc
+				break
+		if probe.x != 9999:
+			break
+	if probe.x != 9999:
+		var from := Vector3(probe) + Vector3(0.5, 1.6, 0.5)
+		var found_plant: Dictionary = main._plant_along(from, Vector3.DOWN, 2.0, from, 5.0)
+		_check(found_plant.get("plant", Vector3i(-1, -1, -1)) == probe, "the crosshair can aim at grass and flowers")
+
 	print("%d failed" % _fails)
 	get_tree().quit(1 if _fails > 0 else 0)
 

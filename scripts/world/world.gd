@@ -57,7 +57,7 @@ func save_state() -> Dictionary:
 	var pieces := {}
 	for cell: Vector3i in build.cells:
 		pieces[cell] = build.cells[cell]
-	return { "edits": _edits, "water": _water, "removed_trees": _removed_trees, "build": pieces }
+	return { "edits": _edits, "water": _water, "removed_trees": _removed_trees, "build": pieces, "plants": plant_edits }
 
 
 ## Puts a saved world back. Call before the first chunks are made.
@@ -65,6 +65,7 @@ func restore_state(data: Dictionary) -> void:
 	_edits = data.get("edits", {})
 	_water = data.get("water", {})
 	_removed_trees = data.get("removed_trees", {})
+	plant_edits = data.get("plants", {})
 	var pieces: Dictionary = data.get("build", {})
 	for cell: Vector3i in pieces:
 		build.cells[cell] = pieces[cell]
@@ -237,7 +238,7 @@ func _apply_result(coord: Vector3i, data: Dictionary) -> void:
 		chunk = TerrainChunk.new(coord)
 		add_child(chunk)
 		_chunks[coord] = chunk
-	chunk.apply(data, _removed_trees)
+	chunk.apply(data, _removed_trees, plant_edits)
 	# Water may have flowed on since this was started; draw it as it is now.
 	for dz in range(-1, 2):
 		for dx in range(-1, 2):
@@ -319,6 +320,14 @@ func set_block(cell: Vector3i, block: int) -> int:
 	var old := block_at(cell)
 	if old == block:
 		return -1
+	# A block put where a plant grows replaces it; digging out the block under
+	# a plant knocks the plant loose (it drops, like Minecraft's flowers).
+	if block != Block.AIR and plant_at(cell) != "":
+		_clear_plant(cell)
+	elif block == Block.AIR and plant_at(cell + Vector3i.UP) != "":
+		var loose := _clear_plant(cell + Vector3i.UP)
+		if not Game.is_creative():
+			spawn_pickup(StringName(loose), Vector3(cell) + Vector3(0.5, 1.3, 0.5), Vector3(randf_range(-0.6, 0.6), 2.0, randf_range(-0.6, 0.6)))
 	var owner := chunk_coord(Vector3(cell))
 	var new_edits := _edits.duplicate()
 	var chunk_edits: Dictionary = (new_edits.get(owner, {}) as Dictionary).duplicate()
@@ -337,6 +346,54 @@ func set_block(cell: Vector3i, block: int) -> int:
 	elif block in FALLING_BLOCKS:
 		_queue_fall(cell)
 	return old
+
+
+# ---------------------------------------------------------------- plants
+
+## Grass and flowers the player broke ("") or planted (a kind), by cell.
+var plant_edits: Dictionary = {}
+
+
+## The plant growing in a cell ("short_grass", "poppy"…), or "" if none.
+func plant_at(cell: Vector3i) -> String:
+	var chunk: TerrainChunk = _chunks.get(chunk_coord(Vector3(cell)))
+	if chunk == null:
+		return ""
+	var p: Array = chunk.plants.get(cell, [])
+	return "" if p.is_empty() else p[0]
+
+
+## Breaks the plant in a cell. Returns what it was ("" if nothing).
+func _clear_plant(cell: Vector3i) -> String:
+	var kind := plant_at(cell)
+	if kind == "":
+		return ""
+	plant_edits[cell] = ""
+	var chunk: TerrainChunk = _chunks.get(chunk_coord(Vector3(cell)))
+	if chunk != null:
+		chunk.set_plant(cell, "")
+	return kind
+
+
+func break_plant(cell: Vector3i) -> String:
+	return _clear_plant(cell)
+
+
+## Plants grow only on grass or soil, in an empty space.
+func can_plant(cell: Vector3i) -> bool:
+	var below := block_at(cell + Vector3i.DOWN)
+	return (below == Block.GRASS or below == Block.DIRT) and block_at(cell) == Block.AIR \
+		and plant_at(cell) == "" and build.item_at(cell) == &"" and water_at(cell) == 0
+
+
+func plant(cell: Vector3i, kind: String) -> bool:
+	if not can_plant(cell):
+		return false
+	plant_edits[cell] = kind
+	var chunk: TerrainChunk = _chunks.get(chunk_coord(Vector3(cell)))
+	if chunk != null:
+		chunk.set_plant(cell, kind)
+	return true
 
 
 # --------------------------------------------------------- falling sand
