@@ -1,0 +1,263 @@
+{
+ "_about": "Willow's own crafting recipes. Lay the pattern out in the crafting grid (2x2 from your pockets, 3x3 at a crafting table). Each letter is one item from 'key'; a space is an empty square. A pattern can sit anywhere in the grid. 'shapeless' recipes just need the items, in any squares. Building shapes (slabs, stairs, walls, pillars, panes and windows) are added for every material by scripts/recipes.gd.",
+ "recipes": [
+  {
+   "makes": "stick_axe",
+   "pattern": [
+    "SL",
+    "SS"
+   ],
+   "key": {
+    "S": "sticks",
+    "L": "leaves"
+   }
+  },
+  {
+   "makes": "planks_block",
+   "count": 4,
+   "shapeless": [
+    "wood"
+   ]
+  },
+  {
+   "makes": "sticks",
+   "count": 4,
+   "pattern": [
+    "P",
+    "P"
+   ],
+   "key": {
+    "P": "planks_block"
+   }
+  },
+  {
+   "makes": "crafting_table",
+   "pattern": [
+    "WW",
+    "SS"
+   ],
+   "key": {
+    "W": "wood",
+    "S": "sticks"
+   }
+  },
+  {
+   "makes": "sturdy_axe",
+   "pattern": [
+    "WW",
+    "WS",
+    " S"
+   ],
+   "key": {
+    "W": "wood",
+    "S": "sticks"
+   }
+  },
+  {
+   "makes": "wood_pickaxe",
+   "pattern": [
+    "WWW",
+    " S ",
+    " S "
+   ],
+   "key": {
+    "W": "wood",
+    "S": "sticks"
+   }
+  },
+  {
+   "makes": "stone_pickaxe",
+   "pattern": [
+    "TTT",
+    " S ",
+    " S "
+   ],
+   "key": {
+    "T": "stone",
+    "S": "sticks"
+   }
+  },
+  {
+   "makes": "iron_pickaxe",
+   "pattern": [
+    "III",
+    " S ",
+    " S "
+   ],
+   "key": {
+    "I": "iron_ore",
+    "S": "sticks"
+   }
+  },
+  {
+   "makes": "cobblestone_block",
+   "count": 1,
+   "shapeless": [
+    "stone"
+   ]
+  },
+  {
+   "makes": "stone_tiles_block",
+   "count": 4,
+   "pattern": [
+    "TT",
+    "TT"
+   ],
+   "key": {
+    "T": "stone"
+   }
+  },
+  {
+   "makes": "brick_block",
+   "count": 4,
+   "pattern": [
+    "TA",
+    "AT"
+   ],
+   "key": {
+    "T": "stone",
+    "A": "sand"
+   }
+  },
+  {
+   "makes": "concrete_block",
+   "count": 3,
+   "pattern": [
+    "TAT"
+   ],
+   "key": {
+    "T": "stone",
+    "A": "sand"
+   }
+  },
+  {
+   "makes": "roof_tiles_block",
+   "count": 4,
+   "pattern": [
+    "T T",
+    " T "
+   ],
+   "key": {
+    "T": "stone"
+   }
+  },
+  {
+   "makes": "drywall_block",
+   "count": 4,
+   "pattern": [
+    "AA",
+    "AA"
+   ],
+   "key": {
+    "A": "sand"
+   }
+  },
+  {
+   "makes": "glass_clear_block",
+   "count": 2,
+   "pattern": [
+    "A",
+    "C"
+   ],
+   "key": {
+    "A": "sand",
+    "C": "coal"
+   }
+  },
+  {
+   "makes": "glass_sky_block",
+   "shapeless": [
+    "glass_clear_block",
+    "copper_ore"
+   ]
+  },
+  {
+   "makes": "glass_mint_block",
+   "shapeless": [
+    "glass_clear_block",
+    "leaves"
+   ]
+  },
+  {
+   "makes": "glass_amber_block",
+   "shapeless": [
+    "glass_clear_block",
+    "gold_ore"
+   ]
+  },
+  {
+   "makes": "glass_rose_block",
+   "shapeless": [
+    "glass_clear_block",
+    "apples"
+   ]
+  },
+  {
+   "makes": "glass_smoke_block",
+   "shapeless": [
+    "glass_clear_block",
+    "coal"
+   ]
+  },
+  {
+   "makes": "countertop",
+   "pattern": [
+    "TTT",
+    "P P",
+    "PPP"
+   ],
+   "key": {
+    "T": "stone",
+    "P": "planks_block"
+   }
+  },
+  {
+   "makes": "drawers",
+   "pattern": [
+    "PPP",
+    "PSP",
+    "PPP"
+   ],
+   "key": {
+    "P": "planks_block",
+    "S": "sticks"
+   }
+  },
+  {
+   "makes": "stove",
+   "pattern": [
+    "III",
+    "ICI",
+    "TTT"
+   ],
+   "key": {
+    "I": "iron_ore",
+    "C": "coal",
+    "T": "stone"
+   }
+  },
+  {
+   "makes": "fridge",
+   "pattern": [
+    "III",
+    "I I",
+    "III"
+   ],
+   "key": {
+    "I": "iron_ore"
+   }
+  },
+  {
+   "makes": "door",
+   "pattern": [
+    "PG",
+    "PP",
+    "PP"
+   ],
+   "key": {
+    "P": "planks_block",
+    "G": "glass_clear_block"
+   }
+  }
+ ]
+}

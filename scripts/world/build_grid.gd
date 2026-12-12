@@ -1,0 +1,174 @@
+class_name BuildGrid
+extends Node3D
+## Placed building pieces and furniture on a 1 m grid, Minecraft-style, drawn in
+## batches (one MultiMesh per item per 32 m region) so big builds stay cheap.
+
+const REGION := 32
+
+## cell (Vector3i) -> { "item": StringName, "rot": int } for the base cell, or
+## { "part_of": Vector3i } for the upper cells of tall things like the fridge.
+var cells: Dictionary = {}
+
+var _regions: Dictionary = {}     # Vector2i -> Node3D
+var _dirty: Dictionary = {}       # Vector2i -> true
+
+
+func region_of(cell: Vector3i) -> Vector2i:
+	return Vector2i(floori(float(cell.x) / REGION), floori(float(cell.z) / REGION))
+
+
+func has_piece(cell: Vector3i) -> bool:
+	return cells.has(cell)
+
+
+func can_place(cell: Vector3i, item_id: StringName) -> bool:
+	for i in Blocks.height(Items.get_item(item_id)):
+		if cells.has(cell + Vector3i(0, i, 0)):
+			return false
+	return true
+
+
+func place(cell: Vector3i, item_id: StringName, rot: int) -> bool:
+	if not can_place(cell, item_id):
+		return false
+	cells[cell] = { "item": item_id, "rot": posmod(rot, 4) }
+	for i in range(1, Blocks.height(Items.get_item(item_id))):
+		cells[cell + Vector3i(0, i, 0)] = { "part_of": cell }
+	_mark_dirty(cell)
+	return true
+
+
+## The item filling a cell (for tall things, the item they belong to).
+func item_at(cell: Vector3i) -> StringName:
+	if not cells.has(cell):
+		return &""
+	var base: Vector3i = cells[cell].get("part_of", cell)
+	return cells[base]["item"]
+
+
+## Opens or closes a door (any furniture with an "opens" partner). Returns
+## true when something changed.
+func toggle(cell: Vector3i) -> bool:
+	var item := item_at(cell)
+	if item == &"":
+		return false
+	var partner: String = Blocks.furniture().get(String(item), {}).get("opens", "")
+	if partner == "":
+		return false
+	var base: Vector3i = cells[cell].get("part_of", cell)
+	cells[base]["item"] = StringName(partner)
+	_mark_dirty(base)
+	return true
+
+
+## Removes whatever occupies a cell; returns its item id (or &"").
+func remove(cell: Vector3i) -> StringName:
+	if not cells.has(cell):
+		return &""
+	var base: Vector3i = cells[cell].get("part_of", cell)
+	var info: Dictionary = cells[base]
+	for i in Blocks.height(Items.get_item(info["item"])):
+		cells.erase(base + Vector3i(0, i, 0))
+	_mark_dirty(base)
+	return info["item"]
+
+
+## A block's neighbours may sit in the next region over, so redraw those too.
+func _mark_dirty(cell: Vector3i) -> void:
+	for d in [Vector3i.ZERO, Vector3i(1, 0, 0), Vector3i(-1, 0, 0), Vector3i(0, 0, 1), Vector3i(0, 0, -1)]:
+		_dirty[region_of(cell + d)] = true
+
+
+## Which cell a ray hit, given the hit point and normal on a piece.
+func cell_from_hit(point: Vector3, normal: Vector3) -> Vector3i:
+	var p := point - normal * 0.02
+	return Vector3i(floori(p.x), floori(p.y), floori(p.z))
+
+
+func is_build_body(body: Object) -> bool:
+	return body is StaticBody3D and (body as Node).has_meta(&"build_region")
+
+
+const _SIDES := [Vector3i(-1, 0, 0), Vector3i(1, 0, 0), Vector3i(0, -1, 0), Vector3i(0, 1, 0), Vector3i(0, 0, -1), Vector3i(0, 0, 1)]
+
+
+## Which sides of a cell touch another full block (see ModelKit.box).
+## Glass only joins glass, so you never see into the hollow back of a brick.
+func joined_sides(cell: Vector3i) -> int:
+	var mine: StringName = cells[cell]["item"]
+	var glassy := Blocks.is_glass(mine)
+	var mask := 0
+	for i in 6:
+		var info: Dictionary = cells.get(cell + _SIDES[i], {})
+		if info.has("item") and Blocks.is_full_block(info["item"]) and Blocks.is_glass(info["item"]) == glassy:
+			mask |= 1 << i
+	return mask
+
+
+static func cell_transform(cell: Vector3i, rot: int) -> Transform3D:
+	return Transform3D(Basis(Vector3.UP, rot * PI * 0.5), Vector3(cell.x + 0.5, cell.y, cell.z + 0.5))
+
+
+func _process(_delta: float) -> void:
+	if _dirty.is_empty():
+		return
+	for region in _dirty:
+		_rebuild(region)
+	_dirty.clear()
+
+
+func _rebuild(region: Vector2i) -> void:
+	var old: Node3D = _regions.get(region)
+	if old != null:
+		old.queue_free()
+		_regions.erase(region)
+
+	var groups: Dictionary = {}   # [item id, joined sides] -> Array[Transform3D]
+	var body := StaticBody3D.new()
+	body.collision_layer = 1 | 8
+	body.collision_mask = 0
+	body.set_meta(&"build_region", region)
+	for cell: Vector3i in cells:
+		var info: Dictionary = cells[cell]
+		if info.has("part_of") or region_of(cell) != region:
+			continue
+		var xform := cell_transform(cell, info["rot"])
+		var joined := 0
+		if Blocks.is_full_block(info["item"]):
+			# Full blocks join up with their neighbours: no rounded seams between them.
+			xform = cell_transform(cell, 0)
+			joined = joined_sides(cell)
+		var group := [info["item"], joined]
+		if not groups.has(group):
+			groups[group] = []
+		groups[group].append(xform)
+		for b in Blocks.boxes(Items.get_item(info["item"])):
+			var size: Vector3 = b[0]
+			if size.x < 0.05 or size.y < 0.05 or size.z < 0.03:
+				continue # knobs and handles don't need collision
+			var shape := CollisionShape3D.new()
+			var box := BoxShape3D.new()
+			box.size = size
+			shape.shape = box
+			shape.transform = xform * Transform3D(Basis(), b[1])
+			body.add_child(shape)
+	if groups.is_empty():
+		body.free()
+		return
+
+	var node := Node3D.new()
+	node.name = "Build_%d_%d" % [region.x, region.y]
+	for group: Array in groups:
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = Blocks.mesh(group[0], group[1])
+		var list: Array = groups[group]
+		mm.instance_count = list.size()
+		for i in list.size():
+			mm.set_instance_transform(i, list[i])
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		node.add_child(mmi)
+	node.add_child(body)
+	add_child(node)
+	_regions[region] = node

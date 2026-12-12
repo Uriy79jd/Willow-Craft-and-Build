@@ -1,0 +1,557 @@
+class_name Hud
+extends CanvasLayer
+## On-screen interface, laid out like Minecraft on a phone and built in code so
+## it's easy to restyle in one place:
+## - a 9-slot hotbar along the bottom, with a bag button that opens the
+##   inventory grid (tabs for Building, Glass, Home, Nature and Tools, where
+##   crafting lives)
+## - Jump and Crouch buttons on the right, a camera button and a menu at the top
+## - an always-on + crosshair, a break ring, and little messages
+## Respects the iPhone's rounded corners, camera cut-out and home bar.
+
+signal jump_changed(pressed: bool)
+signal crouch_pressed
+signal view_pressed
+signal menu_changed(open: bool)
+
+const CREAM := Color(1.0, 0.96, 0.89, 0.94)
+const INK := Color(0.33, 0.24, 0.17)
+const LEAF := Color(0.55, 0.76, 0.45, 0.96)
+const SLOT := 68.0
+const COLUMNS := 9
+
+var touch: TouchControls
+## Break progress for the controller crosshair ring (0..1, < 0 hides it).
+var break_progress := -1.0:
+	set(value):
+		break_progress = value
+		if _crosshair:
+			_crosshair.queue_redraw()
+
+var _root := Control.new()
+var _safe := MarginContainer.new()
+var _layer := Control.new()
+var _hotbar := HBoxContainer.new()
+var _slots: Array[Button] = []
+var _jump: Button
+var _crouch: Button
+var _top: HBoxContainer
+var _toast := Label.new()
+var _toast_tween: Tween
+var _crosshair: Crosshair
+var _inventory: Control
+var _tabs := HBoxContainer.new()
+var _grid := GridContainer.new()
+var _info := Label.new()
+var _inv_hotbar := HBoxContainer.new()
+var _tab := "build"
+var _menu: Control
+var _mode_button: Button
+var crafting: CraftingScreen
+
+
+func _ready() -> void:
+	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.theme = _make_theme()
+	add_child(_root)
+
+	touch = TouchControls.new()
+	touch.is_over_ui = is_over_ui
+	_root.add_child(touch)
+
+	_safe.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_safe.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_safe)
+	_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_safe.add_child(_layer)
+
+	_crosshair = Crosshair.new()
+	_crosshair.hud = self
+	_layer.add_child(_crosshair)
+	_crosshair.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	menu_changed.connect(func(_open: bool) -> void: _crosshair.queue_redraw())
+
+	_build_hotbar()
+	_build_buttons()
+	_build_toast()
+	_build_inventory()
+	_build_menu()
+	crafting = CraftingScreen.new()
+	crafting.hud = self
+	_root.add_child(crafting)
+	crafting.closed.connect(func() -> void: menu_changed.emit(is_blocking()))
+
+	Game.inventory_changed.connect(_refresh)
+	Game.hotbar_changed.connect(_refresh)
+	Game.mode_changed.connect(func(_m: Game.Mode) -> void: _refresh())
+	Game.toast.connect(show_toast)
+	get_viewport().size_changed.connect(_apply_safe_area)
+	Input.joy_connection_changed.connect(func(_d: int, _c: bool) -> void: _crosshair.queue_redraw())
+	_apply_safe_area()
+	_refresh()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("inventory"):
+		toggle_inventory()
+	elif event.is_action_pressed("crafting") and not is_crafting_open():
+		open_crafting(2)
+	elif event.is_action_pressed("pause"):
+		if is_inventory_open():
+			toggle_inventory()
+		else:
+			toggle_menu()
+	elif is_inventory_open() and (event.is_action_pressed("hotbar_next") or event.is_action_pressed("hotbar_prev")):
+		var ids: Array = Items.TABS.map(func(t: Array) -> String: return t[0])
+		var step := 1 if event.is_action_pressed("hotbar_next") else -1
+		_show_tab(ids[posmod(ids.find(_tab) + step, ids.size())])
+	elif is_inventory_open() and event.is_action_pressed("ui_cancel"):
+		toggle_inventory()
+	else:
+		return
+	get_viewport().set_input_as_handled()
+
+
+func show_toast(text: String) -> void:
+	_toast.text = text
+	if _toast_tween:
+		_toast_tween.kill()
+	_toast_tween = create_tween()
+	_toast.modulate.a = 1.0
+	_toast_tween.tween_interval(2.2)
+	_toast_tween.tween_property(_toast, "modulate:a", 0.0, 0.6)
+
+
+func is_inventory_open() -> bool:
+	return _inventory.visible
+
+
+func is_menu_open() -> bool:
+	return _menu.visible
+
+
+func is_crafting_open() -> bool:
+	return crafting != null and crafting.visible
+
+
+## Opens crafting: 2 = the small grid from your pockets, 3 = at a crafting table.
+func open_crafting(size: int) -> void:
+	if is_menu_open():
+		return
+	if is_inventory_open():
+		_inventory.visible = false
+	touch.release_all()
+	crafting.open(size)
+	menu_changed.emit(true)
+
+
+## True while a panel covers the world (the game stops taking world input).
+func is_blocking() -> bool:
+	return is_inventory_open() or is_menu_open() or is_crafting_open()
+
+
+func is_over_ui(pos: Vector2) -> bool:
+	if is_blocking():
+		return true
+	for c: Control in [_hotbar, _jump, _crouch, _top]:
+		if c.is_visible_in_tree() and c.get_global_rect().grow(6).has_point(pos):
+			return true
+	return false
+
+
+# ------------------------------------------------------------------ hotbar
+
+func _build_hotbar() -> void:
+	_hotbar.add_theme_constant_override("separation", 4)
+	_layer.add_child(_hotbar)
+	for i in Game.HOTBAR_SIZE:
+		var slot := _slot_button()
+		slot.pressed.connect(func() -> void:
+			Sound.play_ui(&"ui_click", -4.0)
+			Game.select_slot(i))
+		_hotbar.add_child(slot)
+		_slots.append(slot)
+	var bag := _slot_button()
+	bag.icon = null
+	bag.text = "•••"
+	bag.tooltip_text = "Inventory"
+	bag.pressed.connect(toggle_inventory)
+	_hotbar.add_child(bag)
+	_hotbar.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE)
+
+
+func _slot_button() -> Button:
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(SLOT, SLOT)
+	b.expand_icon = true
+	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	b.focus_mode = Control.FOCUS_NONE
+	b.add_theme_stylebox_override("normal", _box(Color(CREAM, 0.78), 10))
+	b.add_theme_stylebox_override("pressed", _box(LEAF, 10))
+	b.add_theme_constant_override("icon_max_width", int(SLOT - 14))
+	var count := Label.new()
+	count.name = "Count"
+	count.add_theme_font_size_override("font_size", 17)
+	count.add_theme_color_override("font_outline_color", Color(1, 0.97, 0.9))
+	count.add_theme_constant_override("outline_size", 5)
+	count.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	count.offset_left = -40
+	count.offset_top = -24
+	count.offset_right = -6
+	count.offset_bottom = -2
+	count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	count.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(count)
+	return b
+
+
+func _show_item(b: Button, item: StringName) -> void:
+	b.icon = Items.icon(item) if item != &"" else null
+	var count := b.get_node("Count") as Label
+	count.text = ""
+	if item != &"" and not Game.is_creative():
+		count.text = str(Game.count(item))
+
+
+# ------------------------------------------------------------------ buttons
+
+func _build_buttons() -> void:
+	_jump = _round_button("Jump", 112)
+	_jump.button_down.connect(func() -> void: jump_changed.emit(true))
+	_jump.button_up.connect(func() -> void: jump_changed.emit(false))
+	_layer.add_child(_jump)
+	_jump.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	_jump.offset_left = -112
+	_jump.offset_top = -112 - 96
+	_jump.offset_bottom = -96
+
+	_crouch = _round_button("Crouch", 84)
+	_crouch.toggle_mode = true
+	_crouch.toggled.connect(func(_on: bool) -> void: crouch_pressed.emit())
+	_layer.add_child(_crouch)
+	_crouch.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	_crouch.offset_left = -112 - 100
+	_crouch.offset_right = -112 - 16
+	_crouch.offset_top = -84 - 96
+	_crouch.offset_bottom = -96
+
+	_top = HBoxContainer.new()
+	_top.add_theme_constant_override("separation", 10)
+	_layer.add_child(_top)
+	_top.add_child(_button("Camera", func() -> void: view_pressed.emit()))
+	_top.add_child(_button("Menu", toggle_menu))
+	_top.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE)
+
+
+func set_crouching(on: bool) -> void:
+	_crouch.set_pressed_no_signal(on)
+
+
+func _round_button(text: String, size: float) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(size, size)
+	b.add_theme_font_size_override("font_size", 19 if size < 100 else 22)
+	var style := _box(Color(CREAM, 0.7), int(size / 2))
+	b.add_theme_stylebox_override("normal", style)
+	b.add_theme_stylebox_override("hover", style)
+	b.add_theme_stylebox_override("pressed", _box(LEAF, int(size / 2)))
+	b.add_theme_stylebox_override("hover_pressed", _box(LEAF, int(size / 2)))
+	return b
+
+
+func _button(text: String, on_press: Callable) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(120, 54)
+	b.pressed.connect(func() -> void: Sound.play_ui(&"ui_click"))
+	if on_press.is_valid():
+		b.pressed.connect(on_press)
+	return b
+
+
+func _build_toast() -> void:
+	_toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_toast.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_toast.add_theme_font_size_override("font_size", 26)
+	_toast.add_theme_color_override("font_color", Color(1, 0.98, 0.93))
+	_toast.add_theme_color_override("font_outline_color", Color(0.3, 0.2, 0.12, 0.85))
+	_toast.add_theme_constant_override("outline_size", 8)
+	_toast.modulate.a = 0.0
+	_toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_layer.add_child(_toast)
+	_toast.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_toast.offset_top = 70
+	_toast.offset_left = -420
+	_toast.offset_right = 420
+
+
+# --------------------------------------------------------------- inventory
+
+func _build_inventory() -> void:
+	_inventory = _overlay()
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", _box(Color(0.93, 0.87, 0.77, 0.98), 22))
+	_centered(_inventory, panel)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 10)
+	panel.add_child(box)
+
+	var head := HBoxContainer.new()
+	head.add_child(_tabs)
+	_tabs.add_theme_constant_override("separation", 6)
+	_tabs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for tab: Array in Items.TABS:
+		var t := _button(tab[1], func() -> void: _show_tab(tab[0]))
+		t.toggle_mode = true
+		t.custom_minimum_size = Vector2(118, 50)
+		t.set_meta(&"tab", tab[0])
+		_tabs.add_child(t)
+	head.add_child(_button("Crafting", func() -> void: open_crafting(2)))
+	head.add_child(_button("Close", toggle_inventory))
+	box.add_child(head)
+
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(COLUMNS * (SLOT + 8) + 16, (SLOT + 8) * 3.6)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_grid.columns = COLUMNS
+	_grid.add_theme_constant_override("h_separation", 8)
+	_grid.add_theme_constant_override("v_separation", 8)
+	scroll.add_child(_grid)
+	box.add_child(scroll)
+
+	_info.custom_minimum_size = Vector2(0, 30)
+	_info.add_theme_font_size_override("font_size", 20)
+	box.add_child(_info)
+
+	var hint := Label.new()
+	hint.text = "Pick a slot below, then tap an item to put it there."
+	hint.add_theme_font_size_override("font_size", 17)
+	hint.modulate.a = 0.75
+	box.add_child(hint)
+	_inv_hotbar.add_theme_constant_override("separation", 4)
+	_inv_hotbar.alignment = BoxContainer.ALIGNMENT_CENTER
+	for i in Game.HOTBAR_SIZE:
+		var slot := _slot_button()
+		slot.toggle_mode = true
+		slot.pressed.connect(func() -> void:
+			Sound.play_ui(&"ui_click", -4.0)
+			Game.select_slot(i))
+		_inv_hotbar.add_child(slot)
+	box.add_child(_inv_hotbar)
+
+
+func toggle_inventory(tab := "") -> void:
+	if is_menu_open():
+		return
+	_inventory.visible = not _inventory.visible
+	if _inventory.visible:
+		touch.release_all()
+		_show_tab(tab if tab != "" else _tab)
+	menu_changed.emit(is_blocking())
+
+
+func _show_tab(tab: String) -> void:
+	_tab = tab
+	for t: Button in _tabs.get_children():
+		t.set_pressed_no_signal(t.get_meta(&"tab") == tab)
+	for child in _grid.get_children():
+		_grid.remove_child(child)
+		child.queue_free()
+	var first: Control = null
+	for id: StringName in Items.ordered():
+		var info := Items.get_item(id)
+		if info["tab"] != tab:
+			continue
+		# Survival shows what you carry; creative shows everything.
+		if not Game.is_creative() and Game.count(id) <= 0:
+			continue
+		var cell := _slot_button()
+		cell.focus_mode = Control.FOCUS_ALL
+		_show_item(cell, id)
+		cell.tooltip_text = info["name"]
+		cell.pressed.connect(func() -> void:
+			Game.set_slot(Game.selected_slot, id)
+			_info.text = "%s  → slot %d" % [info["name"], Game.selected_slot + 1])
+		cell.focus_entered.connect(func() -> void: _info.text = _describe(id))
+		cell.mouse_entered.connect(func() -> void: _info.text = _describe(id))
+		_grid.add_child(cell)
+		if first == null:
+			first = cell
+	if _grid.get_child_count() == 0:
+		_info.text = "Nothing here yet. Shake trees, dig, and make things at the crafting grid."
+	else:
+		_info.text = ""
+	if first != null and Controls.has_controller():
+		first.grab_focus.call_deferred()
+
+
+func _describe(id: StringName) -> String:
+	var name: String = Items.display_name(id)
+	if Game.is_creative():
+		return name
+	return "%s (%d)" % [name, Game.count(id)]
+
+
+# -------------------------------------------------------------------- menu
+
+func _build_menu() -> void:
+	_menu = _overlay()
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", _box(Color(0.93, 0.87, 0.77, 0.98), 22))
+	_centered(_menu, panel)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 12)
+	panel.add_child(box)
+	var title := Label.new()
+	title.text = "Paused"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 30)
+	box.add_child(title)
+	var resume := _button("Back to the world", toggle_menu)
+	resume.focus_mode = Control.FOCUS_ALL
+	box.add_child(resume)
+	_mode_button = _button("", Game.toggle_mode)
+	_mode_button.focus_mode = Control.FOCUS_ALL
+	box.add_child(_mode_button)
+	var camera := _button("Switch camera", func() -> void: view_pressed.emit())
+	camera.focus_mode = Control.FOCUS_ALL
+	box.add_child(camera)
+	var aim := _button("", Callable())
+	aim.focus_mode = Control.FOCUS_ALL
+	var aim_text := func() -> void:
+		aim.text = "Taps use the crosshair" if Game.tap_at_crosshair else "Taps use where you tap"
+	aim.pressed.connect(func() -> void:
+		Game.tap_at_crosshair = not Game.tap_at_crosshair
+		aim_text.call())
+	aim_text.call()
+	box.add_child(aim)
+	var help := Label.new()
+	help.text = "Controller: left stick move, right stick look, A jump,\nRT break, LT place or use, LB / RB hotbar, Y inventory, X crafting,\nB drop, LS sprint, RS crouch, D-pad up camera."
+	help.add_theme_font_size_override("font_size", 16)
+	help.modulate.a = 0.8
+	box.add_child(help)
+
+
+func toggle_menu() -> void:
+	if is_inventory_open():
+		return
+	_menu.visible = not _menu.visible
+	if _menu.visible:
+		touch.release_all()
+		if Controls.has_controller():
+			(_menu.get_child(0).get_child(0).get_child(0).get_child(1) as Control).grab_focus.call_deferred()
+	menu_changed.emit(is_blocking())
+
+
+func _overlay() -> Control:
+	var o := ColorRect.new()
+	o.color = Color(0.16, 0.11, 0.07, 0.45)
+	o.visible = false
+	o.mouse_filter = Control.MOUSE_FILTER_STOP
+	_root.add_child(o)
+	o.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	return o
+
+
+## Puts a panel in the middle of an overlay, whatever the screen size.
+func _centered(overlay: Control, panel: Control) -> void:
+	var center := CenterContainer.new()
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	overlay.add_child(center)
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.add_child(panel)
+
+
+# ------------------------------------------------------------------- state
+
+func _refresh() -> void:
+	for i in Game.HOTBAR_SIZE:
+		_show_item(_slots[i], Game.hotbar[i])
+		_slots[i].add_theme_stylebox_override("normal", _box(LEAF if i == Game.selected_slot else Color(CREAM, 0.78), 10))
+		var inv_slot := _inv_hotbar.get_child(i) as Button
+		_show_item(inv_slot, Game.hotbar[i])
+		inv_slot.set_pressed_no_signal(i == Game.selected_slot)
+	_mode_button.text = "Switch to survival" if Game.is_creative() else "Switch to creative"
+	_crouch.visible = true
+	if is_inventory_open():
+		_show_tab(_tab)
+
+
+func _apply_safe_area() -> void:
+	var margin := Vector4(20, 14, 20, 12) # left, top, right, bottom
+	if OS.has_feature("mobile"):
+		var safe := DisplayServer.get_display_safe_area()
+		var window := Vector2(DisplayServer.window_get_size())
+		var view := get_viewport().get_visible_rect().size
+		if window.x > 0:
+			var k := view.x / window.x
+			margin += Vector4(safe.position.x * k, safe.position.y * k, (window.x - safe.end.x) * k, (window.y - safe.end.y) * k)
+	_safe.add_theme_constant_override("margin_left", int(margin.x))
+	_safe.add_theme_constant_override("margin_top", int(margin.y))
+	_safe.add_theme_constant_override("margin_right", int(margin.z))
+	_safe.add_theme_constant_override("margin_bottom", int(margin.w))
+
+
+func _make_theme() -> Theme:
+	var theme := Theme.new()
+	theme.default_font_size = 21
+	for type in ["Button"]:
+		theme.set_stylebox("normal", type, _box(CREAM))
+		theme.set_stylebox("hover", type, _box(CREAM.lightened(0.3)))
+		theme.set_stylebox("pressed", type, _box(LEAF))
+		theme.set_stylebox("hover_pressed", type, _box(LEAF))
+		theme.set_stylebox("disabled", type, _box(Color(CREAM, 0.6)))
+		var focus := _box(Color(0, 0, 0, 0))
+		focus.border_color = Color(1, 1, 1, 0.95)
+		focus.set_border_width_all(4)
+		focus.shadow_size = 0
+		theme.set_stylebox("focus", type, focus)
+		for c in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
+			theme.set_color(c, type, INK)
+		theme.set_color("font_disabled_color", type, Color(INK, 0.5))
+	theme.set_stylebox("panel", "PanelContainer", _box(Color(CREAM, 0.85)))
+	theme.set_color("font_color", "Label", INK)
+	return theme
+
+
+func _box(color: Color, radius := 18) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = color
+	s.set_corner_radius_all(radius)
+	s.content_margin_left = 12
+	s.content_margin_right = 12
+	s.content_margin_top = 6
+	s.content_margin_bottom = 6
+	s.border_color = Color(INK, 0.18)
+	s.set_border_width_all(2)
+	s.shadow_color = Color(0.2, 0.12, 0.05, 0.18)
+	s.shadow_size = 4
+	s.shadow_offset = Vector2(0, 2)
+	return s
+
+
+## A small crosshair in the middle of the screen, with a ring that fills while
+## breaking. Shown when a controller is connected, like Minecraft on console.
+class Crosshair extends Control:
+	var hud: Hud
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		if hud.is_blocking():
+			return
+		var c := size * 0.5
+		var cream := Color(1, 0.98, 0.93, 0.9)
+		var ink := Color(0.25, 0.18, 0.12, 0.6)
+		draw_line(c - Vector2(11, 0), c + Vector2(11, 0), ink, 5.0)
+		draw_line(c - Vector2(0, 11), c + Vector2(0, 11), ink, 5.0)
+		draw_line(c - Vector2(10, 0), c + Vector2(10, 0), cream, 2.5)
+		draw_line(c - Vector2(0, 10), c + Vector2(0, 10), cream, 2.5)
+		if hud.break_progress >= 0.0:
+			draw_arc(c, 24.0, 0, TAU, 40, ink, 6.0, true)
+			draw_arc(c, 24.0, -PI / 2, -PI / 2 + TAU * clampf(hud.break_progress, 0.0, 1.0), 40, cream, 4.0, true)

@@ -1,0 +1,10 @@
+# Godot
+.godot/
+build/
+*.tmp
+
+# Python
+__pycache__/
+
+# Notes kept outside the game
+.task-notes/

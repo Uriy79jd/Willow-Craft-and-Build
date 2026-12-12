@@ -1,0 +1,229 @@
+class_name TerrainChunk
+extends Node3D
+## One 16 x 16 x 16 m block of the world: its smooth ground mesh and collision,
+## any water surface, and the trees, bushes and rocks growing on it.
+## Built from data a worker thread made (see TerrainGenerator.generate_chunk).
+
+static var PROP_KINDS: Array = TreeBuilder.all_kinds() + ["bush", "rock", "flowers"]
+## How many times a tree can be shaken before it needs a rest.
+const SHAKES_PER_TREE := 3
+const SHAKE_REGROW_SECONDS := 90.0
+
+var coord: Vector3i
+var has_ground := false
+
+## Trees you can interact with: kind, transform (local), key, shakes left, hits.
+var trees: Array[Dictionary] = []
+
+var _ground: MeshInstance3D
+var _ground_body: StaticBody3D
+var _ground_shape: CollisionShape3D
+var _water: MeshInstance3D
+var _props_body: StaticBody3D
+var _multimeshes: Dictionary = {}
+
+
+func _init(chunk_coord: Vector3i) -> void:
+	coord = chunk_coord
+	name = "Chunk_%d_%d_%d" % [coord.x, coord.y, coord.z]
+	position = Vector3(coord) * TerrainGenerator.CHUNK_SIZE
+
+
+## Replaces everything with freshly generated data. `removed` holds keys of
+## trees that were chopped down, so they stay gone.
+func apply(data: Dictionary, removed: Dictionary) -> void:
+	has_ground = not data["empty"]
+	if has_ground:
+		_ensure_ground()
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = data["vertices"]
+		arrays[Mesh.ARRAY_NORMAL] = data["normals"]
+		arrays[Mesh.ARRAY_TANGENT] = data["tangents"]
+		arrays[Mesh.ARRAY_TEX_UV] = data["uv"]
+		arrays[Mesh.ARRAY_TEX_UV2] = data["uv2"]
+		arrays[Mesh.ARRAY_COLOR] = data["colors"]
+		arrays[Mesh.ARRAY_CUSTOM0] = data["custom0"]
+		arrays[Mesh.ARRAY_INDEX] = data["indices"]
+		var mesh := ArrayMesh.new()
+		var format := Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, format)
+		_ground.mesh = mesh
+		var shape := ConcavePolygonShape3D.new()
+		shape.backface_collision = true
+		shape.set_faces(data["faces"])
+		_ground_shape.shape = shape
+		_ground_shape.disabled = false
+	elif _ground != null:
+		_ground.mesh = null
+		_ground_shape.disabled = true
+
+	if data.has("water_vertices") and _water == null:
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = data["water_vertices"]
+		var normals := PackedVector3Array()
+		normals.resize((data["water_vertices"] as PackedVector3Array).size())
+		normals.fill(Vector3.UP)
+		arrays[Mesh.ARRAY_NORMAL] = normals
+		arrays[Mesh.ARRAY_INDEX] = data["water_indices"]
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		_water = MeshInstance3D.new()
+		_water.name = "Water"
+		_water.mesh = mesh
+		_water.material_override = Art.water_material()
+		_water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(_water)
+
+	_build_props(data["props"], removed)
+
+
+func _ensure_ground() -> void:
+	if _ground != null:
+		return
+	_ground = MeshInstance3D.new()
+	_ground.name = "Ground"
+	_ground.material_override = Art.terrain_material()
+	add_child(_ground)
+	_ground_body = StaticBody3D.new()
+	_ground_body.collision_layer = 1
+	_ground_body.collision_mask = 0
+	_ground_shape = CollisionShape3D.new()
+	_ground_body.add_child(_ground_shape)
+	add_child(_ground_body)
+
+
+func _build_props(props: Dictionary, removed: Dictionary) -> void:
+	# Keep the shake state of trees that survive a rebuild (e.g. after digging nearby).
+	var old_state := {}
+	for t in trees:
+		old_state[t["key"]] = t
+	trees.clear()
+	if _props_body != null:
+		for child in _props_body.get_children():
+			_props_body.remove_child(child)
+			child.queue_free()
+
+	for kind in PROP_KINDS:
+		var list: Array = props.get(kind, [])
+		if list.is_empty() and not _multimeshes.has(kind):
+			continue
+		var visible: Array[Transform3D] = []
+		for xform: Transform3D in list:
+			var key := "%d,%d,%d,%d,%d" % [coord.x, coord.y, coord.z, roundi(xform.origin.x * 10.0), roundi(xform.origin.z * 10.0)]
+			if removed.has(key):
+				continue
+			visible.append(xform)
+			if kind in TerrainGenerator.TREE_KINDS:
+				var state: Dictionary = old_state.get(key, {})
+				var index := trees.size()
+				trees.append({
+					"kind": kind,
+					"xform": xform,
+					"key": key,
+					"mm_index": visible.size() - 1,
+					"shakes": state.get("shakes", SHAKES_PER_TREE),
+					"rested_at": state.get("rested_at", 0.0),
+					"hits": state.get("hits", 0),
+				})
+				_add_trunk_shape(xform, index)
+			elif kind == "rock":
+				_add_rock_shape(xform)
+		_set_multimesh(kind, visible)
+
+
+func _props() -> StaticBody3D:
+	if _props_body == null:
+		_props_body = StaticBody3D.new()
+		_props_body.name = "Props"
+		_props_body.collision_layer = 4
+		_props_body.collision_mask = 0
+		add_child(_props_body)
+	return _props_body
+
+
+func _add_trunk_shape(xform: Transform3D, tree_index: int) -> void:
+	var cylinder := CylinderShape3D.new()
+	cylinder.radius = 0.35 * xform.basis.get_scale().x
+	cylinder.height = 3.2 * xform.basis.get_scale().y
+	var shape := CollisionShape3D.new()
+	shape.shape = cylinder
+	shape.position = xform.origin + Vector3.UP * cylinder.height * 0.5
+	shape.set_meta(&"tree_index", tree_index)
+	_props().add_child(shape)
+
+
+func _add_rock_shape(xform: Transform3D) -> void:
+	var sphere := SphereShape3D.new()
+	sphere.radius = 0.55 * xform.basis.get_scale().x
+	var shape := CollisionShape3D.new()
+	shape.shape = sphere
+	shape.position = xform.origin
+	_props().add_child(shape)
+
+
+func _set_multimesh(kind: String, transforms: Array[Transform3D]) -> void:
+	var mmi: MultiMeshInstance3D = _multimeshes.get(kind)
+	if mmi == null:
+		mmi = MultiMeshInstance3D.new()
+		mmi.name = kind
+		add_child(mmi)
+		_multimeshes[kind] = mmi
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	match kind:
+		"bush": mm.mesh = Art.bush_mesh()
+		"rock": mm.mesh = Art.rock_mesh()
+		"flowers": mm.mesh = Art.flowers_mesh()
+		_: mm.mesh = Art.tree_mesh(kind)
+	mm.instance_count = transforms.size()
+	for i in transforms.size():
+		mm.set_instance_transform(i, transforms[i])
+	mmi.multimesh = mm
+	# Small things pop out at a distance to save draw time on the phone.
+	mmi.visibility_range_end = 60.0 if kind == "bush" or kind == "flowers" else 0.0
+
+
+## Finds the tree a ray hit, from the collider and shape index of the hit.
+func tree_index_from_hit(shape_index: int) -> int:
+	if shape_index < 0 or _props_body == null:
+		return -1
+	var owner_id := _props_body.shape_find_owner(shape_index)
+	var node := _props_body.shape_owner_get_owner(owner_id) as Node
+	if node == null or not node.has_meta(&"tree_index"):
+		return -1
+	return node.get_meta(&"tree_index")
+
+
+func is_props_body(body: Object) -> bool:
+	return _props_body != null and body == _props_body
+
+
+func tree_world_transform(index: int) -> Transform3D:
+	return global_transform * (trees[index]["xform"] as Transform3D)
+
+
+## A little wiggle when a tree is shaken or hit.
+func wobble_tree(index: int, strength := 1.0) -> void:
+	var tree := trees[index]
+	var mm: MultiMesh = (_multimeshes[tree["kind"]] as MultiMeshInstance3D).multimesh
+	var base: Transform3D = tree["xform"]
+	var i: int = tree["mm_index"]
+	var tween := create_tween()
+	tween.tween_method(func(t: float) -> void:
+		var angle := sin(t * TAU * 3.0) * (1.0 - t) * 0.08 * strength
+		var axis := Vector3(1, 0, 0.4).normalized()
+		mm.set_instance_transform(i, Transform3D(Basis(axis, angle) * base.basis, base.origin)),
+		0.0, 1.0, 0.55)
+
+
+## Hides a felled tree and switches off its collision.
+func remove_tree(index: int) -> void:
+	var tree := trees[index]
+	var mm: MultiMesh = (_multimeshes[tree["kind"]] as MultiMeshInstance3D).multimesh
+	mm.set_instance_transform(tree["mm_index"], Transform3D(Basis().scaled(Vector3.ONE * 0.001), Vector3(0, -50, 0)))
+	for child in _props_body.get_children():
+		if child.get_meta(&"tree_index", -1) == index:
+			(child as CollisionShape3D).disabled = true
+	tree["felled"] = true

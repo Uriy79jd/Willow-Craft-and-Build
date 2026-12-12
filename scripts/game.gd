@@ -1,0 +1,206 @@
+extends Node
+## Global game state (autoload "Game"): mode, world seed, what the player
+## carries, the 9-slot hotbar and crafting. Kept small; it grows with the game.
+
+enum Mode { SURVIVAL, CREATIVE }
+
+signal mode_changed(mode: Mode)
+signal inventory_changed
+signal hotbar_changed
+signal toast(text: String)
+
+const HOTBAR_SIZE := 9
+
+## Pickaxe level each kind of ground needs (0 = bare hands are fine).
+const MINE_LEVEL := {
+	&"soil": 0, &"sand": 0, &"stone": 1, &"coal": 1, &"copper_ore": 2, &"iron_ore": 2, &"gold_ore": 3,
+}
+
+var world_seed: int = 20261212
+var mode: Mode = Mode.SURVIVAL
+## Counts of everything carried in survival. Pieces count too (crafted planks).
+var inventory: Dictionary = {}
+var hotbar: Array[StringName] = []
+var selected_slot := 0
+## Phone aiming, like Minecraft's crosshair option: true = taps act on what the
+## "+" in the middle points at; false = on the spot you tap.
+var tap_at_crosshair := true
+
+
+func _ready() -> void:
+	Controls.setup()
+	# Every new world is different. (Saving and picking a seed come with the world menu.)
+	randomize()
+	world_seed = randi() % 1_000_000
+	hotbar.resize(HOTBAR_SIZE)
+	hotbar.fill(&"")
+	# Survival starts with empty pockets, like Minecraft. Creative fills the bar.
+
+
+const CREATIVE_BAR: Array[StringName] = [&"planks_block", &"brick_block", &"planks_slab", &"planks_stairs", &"brick_wall", &"glass_clear_window", &"crafting_table", &"countertop", &"stick_axe"]
+
+
+func _fill_creative_bar() -> void:
+	if hotbar.any(func(i: StringName) -> bool: return i != &""):
+		return
+	for i in HOTBAR_SIZE:
+		hotbar[i] = CREATIVE_BAR[i]
+	hotbar_changed.emit()
+
+
+func is_creative() -> bool:
+	return mode == Mode.CREATIVE
+
+
+func set_mode(new_mode: Mode) -> void:
+	if new_mode == mode:
+		return
+	mode = new_mode
+	if is_creative():
+		_fill_creative_bar()
+	mode_changed.emit(mode)
+	inventory_changed.emit()
+	toast.emit("Creative mode" if is_creative() else "Survival mode")
+
+
+func toggle_mode() -> void:
+	set_mode(Mode.CREATIVE if mode == Mode.SURVIVAL else Mode.SURVIVAL)
+
+
+# ----------------------------------------------------------------- items
+
+func count(item: StringName) -> int:
+	return inventory.get(item, 0)
+
+
+func add_item(item: StringName, amount: int) -> void:
+	var before := count(item)
+	inventory[item] = maxi(0, before + amount)
+	if before == 0 and amount > 0 and not hotbar.has(item):
+		_put_in_free_slot(item)
+	elif inventory[item] == 0 and not is_creative():
+		# Like Minecraft: a used-up stack leaves its slot empty.
+		var slot := hotbar.find(item)
+		if slot != -1:
+			hotbar[slot] = &""
+			hotbar_changed.emit()
+	inventory_changed.emit()
+
+
+func _put_in_free_slot(item: StringName) -> void:
+	var free := hotbar.find(&"")
+	if free != -1:
+		hotbar[free] = item
+		hotbar_changed.emit()
+
+
+## Survival spends items; creative never runs out.
+func try_spend(item: StringName, amount: int) -> bool:
+	if is_creative():
+		return true
+	if count(item) < amount:
+		return false
+	add_item(item, -amount)
+	return true
+
+
+# ---------------------------------------------------------------- hotbar
+
+func held() -> StringName:
+	return hotbar[selected_slot]
+
+
+func held_info() -> Dictionary:
+	return Items.get_item(held())
+
+
+func select_slot(slot: int) -> void:
+	selected_slot = clampi(slot, 0, HOTBAR_SIZE - 1)
+	hotbar_changed.emit()
+
+
+func set_slot(slot: int, item: StringName) -> void:
+	# Moving an item that's already on the bar swaps the two slots.
+	var existing := hotbar.find(item)
+	if existing != -1 and existing != slot:
+		hotbar[existing] = hotbar[slot]
+	hotbar[slot] = item
+	hotbar_changed.emit()
+
+
+## Hits needed to fell a tree with what's in hand; 0 means no axe in hand.
+func chops_needed() -> int:
+	var info := held_info()
+	if info.get("kind") != "axe":
+		return 0
+	if is_creative():
+		return 1
+	return 2 if info["level"] >= 2 else 4
+
+
+## Pickaxe level in hand (0 = none). Creative mines anything.
+func pickaxe_level() -> int:
+	if is_creative():
+		return 99
+	var info := held_info()
+	return info["level"] if info.get("kind") == "pickaxe" else 0
+
+
+## Seconds of holding to break a kind of ground with what's in hand,
+## or -1 if it can't be mined yet.
+func mine_time(material: StringName) -> float:
+	if material == &"bedrock":
+		return -1.0
+	if is_creative():
+		return 0.15
+	var need: int = MINE_LEVEL.get(material, 1)
+	var level := pickaxe_level()
+	if level < need:
+		return -1.0
+	if material == &"soil" or material == &"sand":
+		return 0.45 if level == 0 else 0.3
+	var base := 1.1 if material == &"stone" else 1.5
+	return base / (1.0 + 0.45 * (level - 1))
+
+
+# -------------------------------------------------------------- crafting
+
+## Whether you carry enough for one go at a recipe (creative always does).
+func can_craft(recipe: Dictionary) -> bool:
+	if recipe.is_empty():
+		return false
+	if is_creative():
+		return true
+	var need := Recipes.needs(recipe)
+	for item: StringName in need:
+		if count(item) < need[item]:
+			return false
+	return true
+
+
+## Makes a recipe once: uses up one item per filled square, gives the result.
+func craft(recipe: Dictionary) -> bool:
+	if not can_craft(recipe):
+		return false
+	if not is_creative():
+		var need := Recipes.needs(recipe)
+		for item: StringName in need:
+			add_item(item, -need[item])
+	var made: StringName = recipe["makes"]
+	add_item(made, recipe["count"])
+	var info := Items.get_item(made)
+	var tip := ""
+	match info.get("kind"):
+		"axe":
+			tip = " Hold it and press on a tree to chop."
+		"pickaxe":
+			tip = " Hold it and press on the ground to mine."
+		"furniture", "piece":
+			tip = " Place it from your hotbar."
+	toast.emit("Made %s%s" % [_amount_text(made, recipe["count"]), tip])
+	return true
+
+
+func _amount_text(item: StringName, n: int) -> String:
+	var name := String(Items.display_name(item)).to_lower()
+	return "%d %s." % [n, name] if n > 1 else "a %s!" % name

@@ -1,0 +1,82 @@
+class_name Items
+extends RefCounted
+## Every item the player can hold, in inventory order. Building items come from
+## data/building.json: one item per material and shape (e.g. &"brick_stairs")
+## plus furniture. kinds: piece, furniture, mound, axe, pickaxe, resource.
+
+const TABS := [
+	["build", "Building"],
+	["glass", "Glass"],
+	["home", "Home"],
+	["nature", "Nature"],
+	["tools", "Tools"],
+]
+
+static var _all: Dictionary = {}
+static var _order: Array[StringName] = []
+
+
+static func all() -> Dictionary:
+	if _all.is_empty():
+		_register()
+	return _all
+
+
+static func ordered() -> Array[StringName]:
+	all()
+	return _order
+
+
+static func get_item(id: StringName) -> Dictionary:
+	return all().get(id, {})
+
+
+static func display_name(id: StringName) -> String:
+	return get_item(id).get("name", "")
+
+
+static func icon(id: StringName) -> Texture2D:
+	var path := "res://icons/%s.png" % id
+	return load(path) if ResourceLoader.exists(path) else null
+
+
+static func is_placeable(id: StringName) -> bool:
+	return get_item(id).get("kind", "") in ["piece", "furniture", "mound"]
+
+
+static func _add(id: StringName, info: Dictionary) -> void:
+	_all[id] = info
+	_order.append(id)
+
+
+static func _register() -> void:
+	var pieces: Dictionary = Blocks.data()["pieces"]
+	for material_id: String in Blocks.materials():
+		var mat: Dictionary = Blocks.materials()[material_id]
+		for piece: String in Blocks.pieces_for(material_id):
+			_add(StringName("%s_%s" % [material_id, piece]), {
+				"name": "%s %s" % [mat["name"], String(pieces[piece]["name"]).to_lower()],
+				"kind": "piece", "piece": piece, "material": material_id,
+				"tab": "glass" if mat.has("glass") else "build",
+			})
+	for fid: String in Blocks.furniture():
+		var fur: Dictionary = Blocks.furniture()[fid]
+		# Hidden ones (an open door) only exist in the world, never in your pockets.
+		_add(StringName(fid), { "name": fur["name"], "kind": "furniture", "furniture": fid,
+			"tab": "" if fur.get("hidden", false) else "home" })
+	_add(&"soil", { "name": "Soil", "kind": "mound", "tab": "nature" })
+	_add(&"sticks", { "name": "Sticks", "kind": "resource", "tab": "nature" })
+	_add(&"leaves", { "name": "Leaves", "kind": "resource", "tab": "nature" })
+	_add(&"apples", { "name": "Apple", "kind": "resource", "tab": "nature" })
+	_add(&"wood", { "name": "Wood", "kind": "resource", "tab": "nature" })
+	_add(&"sand", { "name": "Sand", "kind": "resource", "tab": "nature" })
+	_add(&"stone", { "name": "Stone", "kind": "resource", "tab": "nature" })
+	_add(&"coal", { "name": "Coal", "kind": "resource", "tab": "nature" })
+	_add(&"copper_ore", { "name": "Copper ore", "kind": "resource", "tab": "nature" })
+	_add(&"iron_ore", { "name": "Iron ore", "kind": "resource", "tab": "nature" })
+	_add(&"gold_ore", { "name": "Gold ore", "kind": "resource", "tab": "nature" })
+	_add(&"stick_axe", { "name": "Stick axe", "kind": "axe", "level": 1, "tab": "tools" })
+	_add(&"sturdy_axe", { "name": "Sturdy axe", "kind": "axe", "level": 2, "tab": "tools" })
+	_add(&"wood_pickaxe", { "name": "Wooden pickaxe", "kind": "pickaxe", "level": 1, "tab": "tools" })
+	_add(&"stone_pickaxe", { "name": "Stone pickaxe", "kind": "pickaxe", "level": 2, "tab": "tools" })
+	_add(&"iron_pickaxe", { "name": "Iron pickaxe", "kind": "pickaxe", "level": 3, "tab": "tools" })

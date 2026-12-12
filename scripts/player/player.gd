@@ -1,0 +1,196 @@
+class_name Player
+extends CharacterBody3D
+## The little explorer. Moves with the on-screen stick (or WASD/arrows when
+## testing on a computer), hops up half steps and stairs, and swims.
+
+@export var walk_speed := 4.6
+@export var acceleration := 16.0
+@export var jump_velocity := 5.4
+@export var step_height := 0.55
+@export var eye_height := 1.15
+
+## Set by the camera: which way we look, and whether we're in first person.
+var face_yaw := 0.0
+var first_person := true
+
+## Stick input: x = right, y = down/back (same as Input.get_vector).
+var move_input := Vector2.ZERO
+var camera: Camera3D
+var world: World
+## Minecraft-style movement modes.
+var sprinting := false
+var crouching := false
+## Creative mode only: double-tap Jump to fly, Jump to go up, Crouch to go down.
+var flying := false
+@export var sprint_speed := 6.6
+@export var fly_speed := 9.0
+
+var _target: Variant = null
+var _stop_distance := 0.4
+var _on_arrive := Callable()
+var _stuck_time := 0.0
+var _want_jump := false
+var _bob := 0.0
+var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity", 9.8)
+
+@onready var visual: Node3D = $Visual
+
+
+## Walks to a point; calls `on_arrive` when within `stop_distance` metres.
+func walk_to(point: Vector3, stop_distance := 0.4, on_arrive := Callable()) -> void:
+	_target = point
+	_stop_distance = stop_distance
+	_on_arrive = on_arrive
+	_stuck_time = 0.0
+
+
+func cancel_walk() -> void:
+	_target = null
+	_on_arrive = Callable()
+
+
+func jump() -> void:
+	_want_jump = true
+
+
+func toggle_fly() -> void:
+	flying = Game.is_creative() and not flying
+	velocity.y = 0.0
+
+
+## True while Jump is held (on screen, controller or keyboard).
+var jump_held := false
+
+
+func distance_to_flat(point: Vector3) -> float:
+	return Vector2(point.x - global_position.x, point.z - global_position.z).length()
+
+
+## A quick squash-and-stretch, used for swings and shakes.
+func punch() -> void:
+	if camera is CameraRig and (camera as CameraRig).held != null:
+		(camera as CameraRig).held.swing()
+	var tween := create_tween()
+	tween.tween_property(visual, "scale", Vector3(1.15, 0.85, 1.15), 0.08)
+	tween.tween_property(visual, "scale", Vector3.ONE, 0.18).set_trans(Tween.TRANS_BACK)
+
+
+func _physics_process(delta: float) -> void:
+	var input := (move_input + Input.get_vector("move_left", "move_right", "move_forward", "move_back")).limit_length(1.0)
+	var dir := Vector3.ZERO
+	if input.length() > 0.05:
+		cancel_walk()
+		var basis := camera.global_basis if camera else Basis()
+		var forward := Vector3(-basis.z.x, 0, -basis.z.z).normalized()
+		var right := Vector3(basis.x.x, 0, basis.x.z).normalized()
+		dir = right * input.x + forward * -input.y
+	elif _target != null:
+		var to: Vector3 = _target - global_position
+		to.y = 0
+		if to.length() <= _stop_distance:
+			var callback := _on_arrive
+			cancel_walk()
+			if callback.is_valid():
+				callback.call()
+		else:
+			dir = to.normalized() * clampf(to.length(), 0.35, 1.0)
+
+	if flying and not Game.is_creative():
+		flying = false
+	var depth := TerrainGenerator.SEA_LEVEL - global_position.y
+	var swimming := not flying and world != null and depth > 0.75 and world.is_water(global_position + Vector3.UP * 0.75)
+	var jumping := _want_jump or jump_held or Input.is_action_pressed("jump")
+	if input.length() < 0.3:
+		sprinting = false
+	var speed := walk_speed
+	if flying:
+		speed = fly_speed * (1.6 if sprinting else 1.0)
+	elif crouching:
+		speed = walk_speed * 0.35
+	elif sprinting:
+		speed = sprint_speed
+	var target_velocity := dir * speed * (0.6 if swimming else 1.0)
+	velocity.x = move_toward(velocity.x, target_velocity.x, acceleration * delta)
+	velocity.z = move_toward(velocity.z, target_velocity.z, acceleration * delta)
+	if flying:
+		var rise := 0.0
+		if jumping:
+			rise += 1.0
+		if crouching:
+			rise -= 1.0
+		velocity.y = move_toward(velocity.y, rise * fly_speed * 0.8, acceleration * 2.0 * delta)
+		if is_on_floor() and crouching:
+			flying = false
+	elif swimming:
+		# Float gently with your head above water; hold Jump to swim up out of it.
+		var lift := 2.2 if jumping else clampf((depth - 0.85) * 4.0, -1.0, 1.6)
+		velocity.y = move_toward(velocity.y, lift, 8.0 * delta)
+	elif not is_on_floor():
+		velocity.y -= _gravity * delta
+	elif jumping:
+		velocity.y = jump_velocity
+	if not jumping or not swimming:
+		_want_jump = false
+	if flying:
+		_want_jump = false
+
+	move_and_slide()
+	_step_up(dir)
+	_check_stuck(delta)
+	_animate(delta)
+
+
+## Lets the player walk up half-block steps, slabs and stairs.
+func _step_up(dir: Vector3) -> void:
+	if dir.length() < 0.1 or not is_on_floor() or not is_on_wall():
+		return
+	var step := Vector3.UP * step_height
+	var raised := global_transform.translated(step)
+	if not test_move(global_transform, step) and not test_move(raised, dir.normalized() * 0.3):
+		global_position += step + dir.normalized() * 0.12
+
+
+func _check_stuck(delta: float) -> void:
+	if _target == null:
+		return
+	if Vector2(velocity.x, velocity.z).length() < 0.4:
+		_stuck_time += delta
+		if _stuck_time > 1.2:
+			cancel_walk()
+	else:
+		_stuck_time = 0.0
+
+
+func _animate(delta: float) -> void:
+	var flat := Vector2(velocity.x, velocity.z)
+	if first_person:
+		visual.rotation.y = face_yaw
+	if flat.length() > 0.2:
+		if not first_person:
+			var yaw := atan2(-velocity.x, -velocity.z)
+			visual.rotation.y = lerp_angle(visual.rotation.y, yaw, 1.0 - exp(-delta * 12.0))
+		var before := floori(_bob / PI)
+		_bob += delta * flat.length() * 2.6
+		if floori(_bob / PI) != before and is_on_floor() and not flying:
+			_footstep()
+	else:
+		_bob = lerpf(_bob, roundf(_bob / PI) * PI, 1.0 - exp(-delta * 8.0))
+	visual.position.y = absf(sin(_bob)) * 0.08
+
+
+## One footstep, sounding like whatever is underfoot.
+func _footstep() -> void:
+	if world == null:
+		return
+	var feet := global_position
+	var cell := Vector3i(floori(feet.x), floori(feet.y - 0.1), floori(feet.z))
+	var on_piece: StringName = world.build.item_at(cell)
+	var name: StringName
+	if on_piece != &"":
+		name = StringName("step_" + Sound.family(on_piece))
+		if name == &"step_glass":
+			name = &"step_stone"
+	else:
+		var below := feet + Vector3.DOWN * 0.3
+		name = Sound.step_for_ground(world.ground_material(below), feet.y > world.generator.base_height(feet.x, feet.z) - 0.6)
+	Sound.play(name, feet, -2.0 if crouching else (1.5 if sprinting else 0.0), 0.08)

@@ -1,0 +1,96 @@
+# Builds an unsigned iPhone app (.ipa) of Willow on every push to main, or
+# when started by hand from the Actions tab. Install it with a sideloading
+# tool (AltStore, Sideloadly or similar), which signs it with your Apple ID.
+
+name: iOS build (unsigned IPA)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+env:
+  GODOT_VERSION: "4.8"
+
+jobs:
+  export:
+    name: Export Xcode project (Godot)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Get Godot
+        run: |
+          curl -fsSL -o godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          unzip -q godot.zip
+          mv "Godot_v${GODOT_VERSION}-stable_linux.x86_64" godot
+          chmod +x godot
+          ./godot --version
+
+      - name: Get the iOS export template
+        run: python3 tools/ci/fetch_ios_template.py "$GODOT_VERSION"
+
+      - name: Import assets
+        run: ./godot --headless --import
+
+      - name: Export Xcode project
+        run: |
+          mkdir -p build/ios
+          ./godot --headless --export-release "iOS" build/ios/Willow.ipa 2>&1 | grep -vE "^(READ|ADDING|Creating) " | tail -40
+          test -d build/ios/Willow.xcodeproj
+          test -f build/ios/Willow.pck
+          # visionOS leftovers aren't needed for iPhone.
+          rm -rf build/ios/libgodot_camera.visionos.*
+          tar -czf xcode-project.tgz -C build ios
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xcode-project
+          path: xcode-project.tgz
+          retention-days: 3
+
+  build:
+    name: Build unsigned IPA (Xcode)
+    needs: export
+    runs-on: macos-15
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: xcode-project
+
+      - name: Unpack
+        run: tar -xzf xcode-project.tgz
+
+      - name: Build the app without signing
+        run: |
+          set -o pipefail
+          cd ios
+          xcodebuild -version
+          xcodebuild \
+            -project Willow.xcodeproj \
+            -scheme Willow \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath dd \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGN_ENTITLEMENTS="" \
+            DEVELOPMENT_TEAM="" \
+            build | tail -60
+
+      - name: Package the IPA
+        run: |
+          APP=$(find ios/dd/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -n 1)
+          test -n "$APP"
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          zip -qry Willow-unsigned.ipa Payload
+          ls -lh Willow-unsigned.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Willow-unsigned-ipa
+          path: Willow-unsigned.ipa
+          retention-days: 30

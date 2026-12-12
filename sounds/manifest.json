@@ -1,0 +1,209 @@
+{
+ "wood_place": {
+  "files": [
+   "wood_place_1.wav",
+   "wood_place_2.wav",
+   "wood_place_3.wav",
+   "wood_place_4.wav"
+  ],
+  "volume_db": -2
+ },
+ "wood_break": {
+  "files": [
+   "wood_break_1.wav",
+   "wood_break_2.wav",
+   "wood_break_3.wav",
+   "wood_break_4.wav"
+  ],
+  "volume_db": -2
+ },
+ "wood_hit": {
+  "files": [
+   "wood_hit_1.wav",
+   "wood_hit_2.wav",
+   "wood_hit_3.wav",
+   "wood_hit_4.wav"
+  ],
+  "volume_db": -2
+ },
+ "stone_place": {
+  "files": [
+   "stone_place_1.wav",
+   "stone_place_2.wav",
+   "stone_place_3.wav",
+   "stone_place_4.wav"
+  ],
+  "volume_db": -2
+ },
+ "stone_break": {
+  "files": [
+   "stone_break_1.wav",
+   "stone_break_2.wav",
+   "stone_break_3.wav",
+   "stone_break_4.wav"
+  ],
+  "volume_db": -2
+ },
+ "glass_place": {
+  "files": [
+   "glass_place_1.wav",
+   "glass_place_2.wav",
+   "glass_place_3.wav",
+   "glass_place_4.wav"
+  ],
+  "volume_db": -2
+ },
+ "glass_break": {
+  "files": [
+   "glass_break_1.wav",
+   "glass_break_2.wav",
+   "glass_break_3.wav",
+   "glass_break_4.wav"
+  ],
+  "volume_db": -3
+ },
+ "soil_dig": {
+  "files": [
+   "soil_dig_1.wav",
+   "soil_dig_2.wav",
+   "soil_dig_3.wav",
+   "soil_dig_4.wav"
+  ],
+  "volume_db": -2
+ },
+ "soil_place": {
+  "files": [
+   "soil_place_1.wav",
+   "soil_place_2.wav",
+   "soil_place_3.wav",
+   "soil_place_4.wav"
+  ],
+  "volume_db": -2
+ },
+ "sand_dig": {
+  "files": [
+   "sand_dig_1.wav",
+   "sand_dig_2.wav",
+   "sand_dig_3.wav",
+   "sand_dig_4.wav"
+  ],
+  "volume_db": -2
+ },
+ "leaves_rustle": {
+  "files": [
+   "leaves_rustle_1.wav",
+   "leaves_rustle_2.wav",
+   "leaves_rustle_3.wav",
+   "leaves_rustle_4.wav"
+  ],
+  "volume_db": -4
+ },
+ "step_grass": {
+  "files": [
+   "step_grass_1.wav",
+   "step_grass_2.wav",
+   "step_grass_3.wav",
+   "step_grass_4.wav"
+  ],
+  "volume_db": -10
+ },
+ "step_sand": {
+  "files": [
+   "step_sand_1.wav",
+   "step_sand_2.wav",
+   "step_sand_3.wav",
+   "step_sand_4.wav"
+  ],
+  "volume_db": -11
+ },
+ "step_stone": {
+  "files": [
+   "step_stone_1.wav",
+   "step_stone_2.wav",
+   "step_stone_3.wav",
+   "step_stone_4.wav"
+  ],
+  "volume_db": -11
+ },
+ "step_wood": {
+  "files": [
+   "step_wood_1.wav",
+   "step_wood_2.wav",
+   "step_wood_3.wav",
+   "step_wood_4.wav"
+  ],
+  "volume_db": -10
+ },
+ "step_soil": {
+  "files": [
+   "step_soil_1.wav",
+   "step_soil_2.wav",
+   "step_soil_3.wav",
+   "step_soil_4.wav"
+  ],
+  "volume_db": -11
+ },
+ "tree_creak": {
+  "files": [
+   "tree_creak_1.wav",
+   "tree_creak_2.wav",
+   "tree_creak_3.wav",
+   "tree_creak_4.wav"
+  ],
+  "volume_db": -5
+ },
+ "tree_fall": {
+  "files": [
+   "tree_fall_1.wav",
+   "tree_fall_2.wav",
+   "tree_fall_3.wav",
+   "tree_fall_4.wav"
+  ],
+  "volume_db": 0
+ },
+ "pickup": {
+  "files": [
+   "pickup_1.wav",
+   "pickup_2.wav",
+   "pickup_3.wav",
+   "pickup_4.wav"
+  ],
+  "volume_db": -8
+ },
+ "craft": {
+  "files": [
+   "craft_1.wav",
+   "craft_2.wav",
+   "craft_3.wav",
+   "craft_4.wav"
+  ],
+  "volume_db": -6
+ },
+ "ui_click": {
+  "files": [
+   "ui_click_1.wav",
+   "ui_click_2.wav",
+   "ui_click_3.wav",
+   "ui_click_4.wav"
+  ],
+  "volume_db": -12
+ },
+ "door_open": {
+  "files": [
+   "door_open_1.wav",
+   "door_open_2.wav",
+   "door_open_3.wav",
+   "door_open_4.wav"
+  ],
+  "volume_db": -2
+ },
+ "door_close": {
+  "files": [
+   "door_close_1.wav",
+   "door_close_2.wav",
+   "door_close_3.wav",
+   "door_close_4.wav"
+  ],
+  "volume_db": -2
+ }
+}
