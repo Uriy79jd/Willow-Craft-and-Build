@@ -52,7 +52,7 @@ jobs:
   build:
     name: Build unsigned IPA (Xcode)
     needs: export
-    runs-on: macos-15
+    runs-on: macos-26
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -61,11 +61,17 @@ jobs:
       - name: Unpack
         run: tar -xzf xcode-project.tgz
 
+      - name: Use the newest Xcode on the runner
+        run: |
+          ls -d /Applications/Xcode*.app
+          NEWEST=$(ls -d /Applications/Xcode_*.app | sort -V | tail -n 1)
+          sudo xcode-select -s "$NEWEST"
+          xcodebuild -version
+
       - name: Build the app without signing
         run: |
           set -o pipefail
           cd ios
-          xcodebuild -version
           xcodebuild \
             -project Willow.xcodeproj \
             -scheme Willow \
@@ -78,7 +84,12 @@ jobs:
             CODE_SIGN_IDENTITY="" \
             CODE_SIGN_ENTITLEMENTS="" \
             DEVELOPMENT_TEAM="" \
-            build | tail -60
+            build > xcodebuild.log 2>&1 || {
+              grep -E "error:|warning: .*(deployment|SDK)|ld: " xcodebuild.log | sort -u | head -60
+              tail -40 xcodebuild.log
+              exit 1
+            }
+          tail -5 xcodebuild.log
 
       - name: Package the IPA
         run: |
