@@ -291,7 +291,7 @@ func _place_piece(hit: Dictionary, kind: String, item: StringName) -> void:
 		return
 	if not Game.is_creative():
 		Game.add_item(item, -1)
-	Sound.play(StringName(Sound.family(item) + "_place"), Vector3(cell) + Vector3(0.5, 0.5, 0.5))
+	Sound.block(Sound.group_for_item(item), &"place", Vector3(cell) + Vector3(0.5, 0.5, 0.5))
 	player.punch()
 
 
@@ -306,8 +306,7 @@ func _place_block(hit: Dictionary, kind: String, item: StringName) -> void:
 	var block: int = TerrainGenerator.ITEM_BLOCKS.get(item, TerrainGenerator.Block.DIRT)
 	if world.set_block(cell, block) < 0:
 		return
-	var sound: StringName = { &"sand": &"sand_dig", &"stone": &"stone_place" }.get(item, &"soil_place")
-	Sound.play(sound, Vector3(cell) + Vector3(0.5, 0.5, 0.5))
+	Sound.block(Sound.group_for_item(item), &"place", Vector3(cell) + Vector3(0.5, 0.5, 0.5))
 	if not Game.is_creative():
 		Game.add_item(item, -1)
 	player.punch()
@@ -368,6 +367,13 @@ func _update_hold(delta: float) -> void:
 			hud.show_toast(_cant_mine_text(ground_material))
 		return
 	_hold["progress"] += delta / needed
+	# The quiet, low tapping while you break something, every 0.2 s.
+	_hold["tick"] = _hold.get("tick", 0.0) - delta
+	if _hold["tick"] <= 0.0 and kind != "tree":
+		_hold["tick"] = 0.2
+		var tick_cell := _hit_cell(hit, kind)
+		var tick_group := Sound.group_for_item(world.build.item_at(tick_cell)) if kind == "build" else Sound.group_for_block(world.block_at(tick_cell))
+		Sound.block(tick_group, &"hit", Vector3(tick_cell) + Vector3(0.5, 0.5, 0.5))
 	_show_progress(_hold["progress"])
 	_show_crack(hit, kind, _hold["progress"])
 	if _hold["progress"] >= 1.0:
@@ -414,7 +420,7 @@ func _break(hit: Dictionary, kind: String, material: StringName) -> void:
 			var cell := world.build.cell_from_hit(hit["position"], hit["normal"])
 			var item := world.build.remove(cell)
 			if item != &"":
-				Sound.play(StringName(Sound.family(item) + "_break"), Vector3(cell) + Vector3(0.5, 0.5, 0.5))
+				Sound.block(Sound.group_for_item(item), &"break", Vector3(cell) + Vector3(0.5, 0.5, 0.5))
 			# An open door gives back a door.
 			if item != &"":
 				item = StringName(Blocks.furniture().get(String(item), {}).get("drops", item))
@@ -426,7 +432,7 @@ func _break(hit: Dictionary, kind: String, material: StringName) -> void:
 			# Ore comes out as a whole vein: every touching block of the same ore.
 			var cell := _hit_cell(hit, kind)
 			var vein := world.ore_vein(cell)
-			var dig: StringName = { &"sand": &"sand_dig", &"soil": &"soil_dig" }.get(material, &"stone_break")
+			var group := Sound.group_for_block(world.block_at(cell))
 			var broke := 0
 			for c in vein:
 				var center := Vector3(c) + Vector3(0.5, 0.5, 0.5)
@@ -437,7 +443,7 @@ func _break(hit: Dictionary, kind: String, material: StringName) -> void:
 					world.spawn_pickup(material, center, Vector3(randf_range(-0.8, 0.8), 2.2, randf_range(-0.8, 0.8)))
 			if broke == 0:
 				return
-			Sound.play(dig, Vector3(cell) + Vector3(0.5, 0.5, 0.5))
+			Sound.block(group, &"break", Vector3(cell) + Vector3(0.5, 0.5, 0.5))
 			if broke > 1:
 				hud.show_toast("Mined the whole vein: %d %s" % [broke, Items.display_name(material)])
 

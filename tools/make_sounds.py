@@ -1,10 +1,15 @@
 #!/usr/bin/env python3
 """Makes Willow's sound effects from scratch, so every sound is our own.
 
-Each sound is built from simple physical ideas: a knock rings the material's
-own tones (wood low and warm, stone short and dull, glass high and long),
-crumbly things are thousands of tiny grains, leaves are many little ticks
-inside a soft rustle. A small room echo glues it together.
+They follow how Minecraft's sounds work, without using any of its audio:
+every material (grass, gravel/soil, sand, stone, wood, glass, snow) has a
+set of short footstep sounds (6 versions) and a set of dig sounds (4
+versions). The game plays the dig set when a block breaks or is placed (a
+little lower, at 0.8 speed), the step set when you walk (quietly), and the
+step set at half speed, very quietly, every 0.2 s while you hold to break.
+Everything is dry, short and noisy, like foley recorded close up: crunchy
+grains for grass and gravel, a soft hiss for sand, a hard click for stone,
+a hollow knock for wood. No echo and no musical ringing.
 
     python3 tools/make_sounds.py [out_dir] [names...]
 
@@ -105,272 +110,269 @@ def noise(t, rng):
     return rng.standard_normal(len(t))
 
 
-# --------------------------------------------------------------- materials
+# --------------------------------------------------------------- building
 
-def wood_knock(t, rng, weight=1.0, bright=1.0):
-    """A plank or log being set down or struck."""
-    base = rng.uniform(150, 210) / weight ** 0.3
-    ring = modes(t, rng, [base, base * 2.32, base * 3.9, base * 5.6, base * 8.1],
-                 [0.09, 0.055, 0.035, 0.022, 0.012], [1.0, 0.6, 0.35 * bright, 0.2 * bright, 0.1 * bright])
-    hit = band(noise(t, rng), 400, 4000 * bright) * env(t, 0.0005, 0.006) * 0.9
-    body = band(noise(t, rng), 80, 400) * env(t, 0.001, 0.03) * 0.6
-    return ring + hit + body
-
-
-def stone_knock(t, rng, weight=1.0):
-    base = rng.uniform(380, 520) / weight ** 0.2
-    ring = modes(t, rng, [base, base * 1.71, base * 2.66, base * 4.1, base * 5.9],
-                 [0.03, 0.022, 0.016, 0.01, 0.007], [0.7, 0.5, 0.4, 0.25, 0.15], spread=0.08)
-    grit = band(noise(t, rng), 1200, 8000) * env(t, 0.0005, 0.01) * 0.45
-    thud = band(noise(t, rng), 60, 300) * env(t, 0.001, 0.04) * 1.4
-    scrape = grains(t, rng, 60, 0.003, 0.05, 2000, 9000, shape=2.0) * 0.3
-    return tilt(ring + grit + scrape, -1.0) + thud
+def resonator(signal, freq, q):
+    """A two-pole resonant filter: makes a burst of noise 'knock' at freq."""
+    w = 2 * np.pi * freq / RATE
+    r = np.exp(-w / (2 * q))
+    a1, a2 = -2 * r * np.cos(w), r * r
+    out = np.zeros_like(signal)
+    y1 = y2 = 0.0
+    g = 1 - r
+    for i, x in enumerate(signal):
+        y = g * x - a1 * y1 - a2 * y2
+        out[i] = y
+        y2, y1 = y1, y
+    return out
 
 
-def glass_ring(t, rng, size=1.0):
-    base = rng.uniform(1800, 2400) / size
-    ring = modes(t, rng, [base, base * 2.08, base * 2.94, base * 4.3, base * 5.2],
-                 [0.35, 0.22, 0.16, 0.09, 0.06], [0.5, 0.35, 0.25, 0.15, 0.1], spread=0.03)
-    tick = band(noise(t, rng), 3000, 12000) * env(t, 0.0003, 0.003) * 0.8
-    thud = band(noise(t, rng), 100, 600) * env(t, 0.001, 0.02) * 0.6
-    return ring * 0.6 + tick + thud
+def crunch(t, rng, at, count, length, low, high, size=(0.0005, 0.0025), amp=1.0):
+    """A footfall or dig in something crumbly: a quick swell of grains."""
+    return grains(t, rng, count, at, length, low, high, size, shape=1.6) * amp
 
 
-# ------------------------------------------------------------------ sounds
-# Each returns one variant, given its own random generator.
-
-def wood_place(rng):
-    t = t_axis(0.45)
-    return room(wood_knock(t, rng) + 0.25 * wood_knock(np.maximum(t - rng.uniform(0.012, 0.02), 0), rng, 0.8), rng)
+def puff(t, rng, at, attack, decay, low, high, amp=1.0):
+    """A soft burst of filtered noise."""
+    tt = np.maximum(t - at, 0)
+    return band(noise(t, rng), low, high) * env(tt, attack, decay) * (t >= at) * amp
 
 
-def wood_break(rng):
-    t = t_axis(0.6)
-    knock = wood_knock(t, rng, 0.9, 1.4)
-    crack = grains(t, rng, 140, 0.0, 0.08, 600, 7000, size=(0.0004, 0.002), shape=2.5) * 1.6
-    splinter = grains(t, rng, 40, 0.03, 0.25, 1500, 9000, size=(0.0003, 0.0012), shape=1.8) * 0.8
-    return room(knock + crack + splinter, rng)
+def thud(t, rng, at, decay, amp=1.0, low=60, high=320):
+    return puff(t, rng, at, 0.0015, decay, low, high, amp)
 
 
-def wood_hit(rng):
-    """An axe biting into a trunk."""
-    t = t_axis(0.5)
-    chop = band(noise(t, rng), 300, 6000) * env(t, 0.0003, 0.01) * 1.5
-    trunk = modes(t, rng, [rng.uniform(95, 120), 240, 410, 690], [0.12, 0.07, 0.04, 0.02], [1.0, 0.6, 0.3, 0.15])
-    bark = grains(t, rng, 70, 0.0, 0.05, 800, 6000, shape=2.0)
-    return room(chop + trunk + bark, rng, 0.25, 0.15)
+def click(t, rng, at, decay, low, high, amp=1.0):
+    return puff(t, rng, at, 0.0002, decay, low, high, amp)
 
 
-def stone_place(rng):
-    t = t_axis(0.35)
-    return room(stone_knock(t, rng), rng)
+def knock(t, rng, at, freq, q, decay, amp=1.0):
+    """A hollow wooden knock: a click through a body resonance."""
+    tt = np.maximum(t - at, 0)
+    exc = noise(t, rng) * env(tt, 0.0003, 0.004) * (t >= at)
+    body = resonator(exc, freq, q) * 8.0
+    body *= np.exp(-tt / decay)
+    return body * amp
 
 
-def stone_break(rng):
-    t = t_axis(0.55)
-    hit = stone_knock(t, rng, 1.2)
-    rubble = grains(t, rng, 260, 0.01, 0.35, 900, 9000, size=(0.001, 0.006), shape=2.2) * 1.2
-    chunks = sum(stone_knock(np.maximum(t - d, 0), rng, 0.6) * (t > d) * 0.25
-                 for d in rng.uniform(0.05, 0.3, 4))
-    return room(hit + rubble + chunks, rng)
+# ---------------------------------------------------------- material sets
+
+def grass_step(rng):
+    t = t_axis(0.22)
+    heel = crunch(t, rng, 0.0, 260, 0.07, 1000, 7000)
+    toe = crunch(t, rng, rng.uniform(0.04, 0.06), 160, 0.06, 1300, 7500, amp=0.7)
+    swish = puff(t, rng, 0.0, 0.006, 0.05, 2500, 8000, 0.25)
+    return heel + toe + swish + thud(t, rng, 0, 0.02, 0.25)
 
 
-def glass_place(rng):
-    t = t_axis(0.9)
-    return room(glass_ring(t, rng), rng, 0.25, 0.18)
+def grass_dig(rng):
+    t = t_axis(0.3)
+    tear = crunch(t, rng, 0.0, 900, 0.16, 700, 7000, (0.0006, 0.003))
+    tear2 = crunch(t, rng, rng.uniform(0.05, 0.08), 400, 0.1, 1200, 9000, amp=0.6)
+    return tear + tear2 + thud(t, rng, 0, 0.05, 0.6, 70, 260) + puff(t, rng, 0, 0.01, 0.07, 2000, 7000, 0.2)
 
 
-def glass_break(rng):
-    t = t_axis(1.2)
-    smash = band(noise(t, rng), 1500, 14000) * env(t, 0.0005, 0.05) * 1.2
-    shards = np.zeros_like(t)
-    for d in rng.uniform(0.0, 0.5, 26) ** 1.6:
-        shard = glass_ring(t, rng, rng.uniform(0.5, 1.4)) * rng.uniform(0.1, 0.4)
-        shards += np.roll(shard, int(d * RATE)) * (t >= d)
-    tinkle = grains(t, rng, 300, 0.05, 0.8, 4000, 14000, size=(0.0002, 0.001), shape=2.0) * 0.5
-    thud = band(noise(t, rng), 80, 400) * env(t, 0.001, 0.03)
-    return room(smash + shards + tinkle + thud, rng, 0.3, 0.2)
+def gravel_step(rng):
+    t = t_axis(0.22)
+    a = crunch(t, rng, 0.0, 220, 0.08, 350, 5200, (0.001, 0.005))
+    b = crunch(t, rng, rng.uniform(0.04, 0.065), 130, 0.07, 450, 5500, (0.001, 0.004), 0.7)
+    return a + b + thud(t, rng, 0, 0.025, 0.45, 60, 250)
 
 
-def soil_dig(rng):
-    t = t_axis(0.45)
-    crumble = grains(t, rng, 500, 0.0, 0.22, 150, 3000, size=(0.002, 0.009), shape=1.8) * 1.5
-    thump = band(noise(t, rng), 50, 250) * env(t, 0.002, 0.05) * 1.6
-    trickle = grains(t, rng, 160, 0.08, 0.3, 1500, 6000, size=(0.0005, 0.002)) * 0.3
-    return room(tilt(crumble, -1.5) + thump + trickle, rng)
+def gravel_dig(rng):
+    t = t_axis(0.32)
+    a = crunch(t, rng, 0.0, 700, 0.18, 250, 5000, (0.0012, 0.006))
+    b = crunch(t, rng, rng.uniform(0.06, 0.1), 300, 0.12, 400, 6000, (0.001, 0.004), 0.6)
+    return a + b + thud(t, rng, 0, 0.06, 0.9, 50, 220)
 
 
-def soil_place(rng):
-    t = t_axis(0.35)
-    pat = band(noise(t, rng), 60, 900) * env(t, 0.002, 0.035) * 1.5
-    crumble = grains(t, rng, 220, 0.0, 0.12, 200, 2500, size=(0.002, 0.007), shape=2.0)
-    return room(pat + crumble, rng)
+def sand_step(rng):
+    t = t_axis(0.24)
+    shuffle = puff(t, rng, 0.0, 0.018, 0.06, 700, 6000, 0.8)
+    fine = crunch(t, rng, 0.005, 300, 0.11, 1500, 7000, (0.0004, 0.0015), 0.5)
+    return shuffle + fine + thud(t, rng, 0, 0.02, 0.2, 60, 240)
 
 
 def sand_dig(rng):
-    t = t_axis(0.5)
-    hiss = grains(t, rng, 1400, 0.0, 0.3, 1500, 9000, size=(0.0003, 0.0015), shape=1.5)
-    pour = band(noise(t, rng), 2000, 8000) * env(t, 0.03, 0.12) * 0.25
-    soft = band(noise(t, rng), 80, 500) * env(t, 0.003, 0.04) * 0.7
-    return room(hiss + pour + soft, rng)
+    t = t_axis(0.34)
+    pour = puff(t, rng, 0.0, 0.02, 0.11, 500, 5500, 1.0)
+    fine = crunch(t, rng, 0.0, 700, 0.2, 1200, 6500, (0.0004, 0.0018), 0.6)
+    return pour + fine + thud(t, rng, 0, 0.04, 0.4, 50, 220)
 
+
+def stone_step(rng):
+    t = t_axis(0.16)
+    tap = click(t, rng, 0.0, 0.006, 500, 6000, 1.0)
+    body = thud(t, rng, 0.0, 0.022, 0.9, 120, 700)
+    grit = crunch(t, rng, 0.002, 40, 0.03, 2500, 9000, (0.0003, 0.001), 0.35)
+    return tilt(tap + grit, -1.5) + body
+
+
+def stone_dig(rng):
+    t = t_axis(0.3)
+    out = np.zeros_like(t)
+    at = 0.0
+    for i in range(rng.integers(2, 4)):
+        out += click(t, rng, at, 0.008, 400, 5500, 1.0 - i * 0.25)
+        out += thud(t, rng, at, 0.03, 0.9 - i * 0.2, 100, 600)
+        at += rng.uniform(0.018, 0.04)
+    grit = crunch(t, rng, 0.004, 110, 0.07, 1500, 7000, (0.0004, 0.0016), 0.35)
+    return tilt(out + grit, -1.0)
+
+
+def wood_step(rng):
+    t = t_axis(0.2)
+    f = rng.uniform(220, 300)
+    return knock(t, rng, 0.0, f, 9, 0.035) + knock(t, rng, 0.0, f * 2.4, 7, 0.02, 0.5) \
+        + click(t, rng, 0, 0.004, 1500, 6000, 0.3)
+
+
+def wood_dig(rng):
+    t = t_axis(0.3)
+    f = rng.uniform(170, 240)
+    out = knock(t, rng, 0.0, f, 10, 0.05) + knock(t, rng, 0.0, f * 2.3, 8, 0.03, 0.5)
+    lag = rng.uniform(0.02, 0.04)
+    out += knock(t, rng, lag, f * 1.1, 9, 0.04, 0.6) + click(t, rng, 0, 0.005, 1200, 6000, 0.4)
+    out += crunch(t, rng, 0.004, 80, 0.06, 1500, 6000, (0.0006, 0.002), 0.25)
+    return out
+
+
+def glass_dig(rng):
+    """Glass breaking: a crash and a spray of little tinkles."""
+    t = t_axis(0.45)
+    out = puff(t, rng, 0.0, 0.001, 0.05, 2000, 11000, 0.9)
+    for i in range(36):
+        at = rng.random() ** 1.8 * 0.3
+        f = rng.uniform(2500, 7500)
+        tt = np.maximum(t - at, 0)
+        out += np.sin(2 * np.pi * f * tt) * np.exp(-tt / rng.uniform(0.004, 0.025)) * (t >= at) * rng.uniform(0.1, 0.35)
+    return out + thud(t, rng, 0, 0.03, 0.4, 100, 500)
+
+
+def snow_step(rng):
+    t = t_axis(0.24)
+    squeak = crunch(t, rng, 0.0, 300, 0.1, 900, 5000, (0.0008, 0.003))
+    return band(squeak, 0, 4500) + puff(t, rng, 0, 0.01, 0.05, 400, 3000, 0.3)
+
+
+def snow_dig(rng):
+    t = t_axis(0.3)
+    return band(crunch(t, rng, 0.0, 700, 0.17, 700, 5000, (0.001, 0.004)), 0, 4500) + thud(t, rng, 0, 0.05, 0.4)
+
+
+# ---------------------------------------------------------------- others
 
 def leaves_rustle(rng):
     """Shaking a tree: a swell of leaves that settles down."""
-    length = rng.uniform(1.1, 1.4)
-    t = t_axis(length + 0.3)
-    swell = np.clip(t / 0.18, 0, 1) * np.exp(-np.maximum(t - 0.25, 0) / (length * 0.38))
-    shimmer = band(noise(t, rng), 1800, 9000) * swell * 0.35
-    shimmer *= 1 + 0.6 * np.sin(2 * np.pi * rng.uniform(5, 7) * t) * swell
-    ticks = grains(t, rng, 2600, 0.0, length, 1500, 10000, size=(0.0003, 0.0018), shape=1.6) * 1.1
-    ticks *= swell + 0.1
-    branch = modes(t, rng, [rng.uniform(70, 90), 180, 310], [0.15, 0.08, 0.05], [0.5, 0.3, 0.2]) * 0.5
-    # Leaves are bright but not hissy: roll off the very top.
-    return room(tilt(band(shimmer + ticks, 0, 9000), -2.0) + branch * env(t, 0.01, 0.2), rng, 0.3, 0.15)
-
-
-def step_grass(rng):
-    t = t_axis(0.3)
-    crunch = grains(t, rng, 420, 0.0, 0.12, 900, 8000, size=(0.0004, 0.002), shape=1.7)
-    swish = band(noise(t, rng), 2000, 7000) * env(t, 0.01, 0.05) * 0.3
-    heel = band(noise(t, rng), 60, 300) * env(t, 0.002, 0.025) * 0.9
-    return room(crunch + swish + heel, rng, 0.12, 0.08)
-
-
-def step_sand(rng):
-    t = t_axis(0.32)
-    shh = grains(t, rng, 900, 0.0, 0.16, 1200, 8000, size=(0.0003, 0.0012), shape=1.4)
-    slide = band(noise(t, rng), 2500, 7000) * env(t, 0.02, 0.07) * 0.25
-    heel = band(noise(t, rng), 60, 250) * env(t, 0.003, 0.03) * 0.6
-    return room(shh + slide + heel, rng, 0.12, 0.08)
-
-
-def step_stone(rng):
-    t = t_axis(0.25)
-    click = band(noise(t, rng), 1200, 7000) * env(t, 0.0004, 0.005) * 0.5
-    thud = band(noise(t, rng), 70, 500) * env(t, 0.001, 0.025) * 1.4
-    grit = grains(t, rng, 70, 0.0, 0.05, 2000, 8000, shape=2.0) * 0.3
-    return room(tilt(click + grit, -1.5) + thud, rng, 0.2, 0.12)
-
-
-def step_wood(rng):
-    t = t_axis(0.3)
-    knock = wood_knock(t, rng, 1.6, 0.6) * 0.7
-    heel = band(noise(t, rng), 60, 300) * env(t, 0.001, 0.02)
-    return room(knock + heel, rng, 0.2, 0.12)
-
-
-def step_soil(rng):
-    t = t_axis(0.28)
-    pat = band(noise(t, rng), 60, 700) * env(t, 0.002, 0.03) * 1.3
-    crumble = grains(t, rng, 200, 0.0, 0.08, 300, 3500, size=(0.001, 0.005), shape=2.0) * 0.8
-    return room(pat + crumble, rng, 0.12, 0.08)
+    t = t_axis(0.7)
+    flutter = (0.55 + 0.45 * np.sin(2 * np.pi * rng.uniform(9, 14) * t + rng.uniform(0, 6))) * env(t, 0.06, 0.22)
+    hiss = band(noise(t, rng), 1800, 9500) * flutter * 0.6
+    ticks = grains(t, rng, 700, 0.0, 0.5, 2500, 10000, (0.0003, 0.0012), shape=1.4) * 0.7
+    return hiss + ticks
 
 
 def tree_creak(rng):
-    """The trunk giving way: a stretched, groaning creak."""
-    length = rng.uniform(0.9, 1.3)
-    t = t_axis(length)
-    pitch = rng.uniform(70, 95) * (1 + 0.5 * t / length + 0.15 * np.sin(2 * np.pi * 1.3 * t))
+    """The trunk giving way: a short, dry wooden creak."""
+    t = t_axis(0.55)
+    pitch = rng.uniform(140, 190) * (1 - 0.25 * t)
     phase = np.cumsum(2 * np.pi * pitch / RATE)
-    # Stick-slip: sharp little pulses, like a door hinge or a bending branch.
-    pulses = (np.sin(phase) > 0.92).astype(float)
-    pulses = band(pulses, 100, 3000)
-    body = modes(t, rng, [210, 340, 560, 820], [0.03, 0.03, 0.02, 0.015], [1, 0.7, 0.5, 0.3])
-    tone = np.fft.irfft(np.fft.rfft(pulses) * np.fft.rfft(body, len(t)), len(t))
-    shape = np.clip(t / 0.15, 0, 1) * np.clip((length - t) / 0.2, 0, 1)
-    snaps = grains(t, rng, 30, length * 0.5, length * 0.5, 800, 6000, size=(0.0005, 0.002), shape=0.6) * 1.5
-    return room(tone / (np.max(np.abs(tone)) + 1e-9) * shape + snaps, rng, 0.35, 0.2)
+    pulses = (np.sin(phase) > 0.97).astype(float)
+    body = band(pulses, 250, 3500) * env(t, 0.06, 0.18)
+    return body + knock(t, rng, 0.42, 160, 9, 0.06, 0.8)
 
 
 def tree_fall(rng):
     """The tree hitting the ground: a whoosh, a heavy thump and a leafy crash."""
-    t = t_axis(2.2)
-    whoosh_env = np.clip(t / 0.5, 0, 1) ** 2 * (t < 0.55)
-    whoosh = band(noise(t, rng), 300, 2500) * whoosh_env * 0.35
-    hit_at = 0.55
-    th = np.maximum(t - hit_at, 0) * (t >= hit_at)
-    thump = band(noise(t, rng), 30, 160) * env(th, 0.003, 0.18) * (t >= hit_at) * 4.5
-    boom = np.sin(2 * np.pi * rng.uniform(42, 55) * th) * np.exp(-th / 0.3) * (t >= hit_at) * 2.6
-    trunk = modes(th, rng, [90, 160, 255, 420], [0.25, 0.15, 0.08, 0.05], [0.8, 0.5, 0.3, 0.2]) * (t >= hit_at)
-    crash = grains(t, rng, 3500, hit_at, 1.1, 1200, 9000, size=(0.0004, 0.002), shape=2.4) * 0.6
-    twigs = grains(t, rng, 160, hit_at, 0.6, 700, 6000, size=(0.0005, 0.003), shape=2.0) * 1.0
-    bounce = band(noise(t, rng), 40, 200) * env(np.maximum(t - hit_at - 0.22, 0), 0.003, 0.08) * (t >= hit_at + 0.22) * 1.0
-    leafy = tilt(band(crash + twigs, 0, 9000), -2.0)
-    return room(whoosh + thump + boom + trunk + leafy + bounce, rng, 0.5, 0.2)
+    t = t_axis(0.9)
+    whoosh = puff(t, rng, 0.0, 0.12, 0.08, 300, 2500, 0.25)
+    hit = 0.15
+    boom = thud(t, rng, hit, 0.12, 1.6, 40, 200) + knock(t, rng, hit, 110, 6, 0.09, 1.0)
+    crash = crunch(t, rng, hit, 1600, 0.35, 900, 6500, (0.0005, 0.0025), 0.8)
+    return whoosh + boom + crash
+
+
+def wood_hit(rng):
+    """An axe biting into a trunk."""
+    t = t_axis(0.22)
+    return knock(t, rng, 0.0, rng.uniform(260, 330), 8, 0.04) + click(t, rng, 0, 0.003, 2500, 9000, 0.6) \
+        + crunch(t, rng, 0.002, 60, 0.03, 2000, 8000, (0.0003, 0.001), 0.3)
 
 
 def pickup(rng):
-    """A soft, round pop as something lands in your pockets."""
-    t = t_axis(0.18)
-    f0 = rng.uniform(520, 640)
-    sweep = f0 * (1 + 0.9 * (1 - np.exp(-t / 0.03)))
-    tone = np.sin(np.cumsum(2 * np.pi * sweep / RATE)) * env(t, 0.003, 0.045)
-    tone += 0.3 * np.sin(np.cumsum(2 * np.pi * sweep * 2 / RATE)) * env(t, 0.002, 0.025)
-    puff = band(noise(t, rng), 800, 5000) * env(t, 0.001, 0.008) * 0.2
-    return room(tone + puff, rng, 0.15, 0.1)
+    """Minecraft-style item pop: a tiny, round, rising blip."""
+    t = t_axis(0.08)
+    f0 = rng.uniform(520, 600)
+    f = f0 * (1 + 0.9 * np.clip(t / 0.03, 0, 1))
+    phase = np.cumsum(2 * np.pi * f / RATE)
+    return np.sin(phase) * env(t, 0.002, 0.018) + click(t, rng, 0, 0.002, 1500, 6000, 0.15)
+
+
+def splash(rng):
+    t = t_axis(0.6)
+    out = puff(t, rng, 0.0, 0.004, 0.13, 300, 7000, 1.0)
+    for i in range(14):
+        at = 0.03 + rng.random() * 0.35
+        tt = np.maximum(t - at, 0)
+        f = rng.uniform(450, 1300) * (1 + 3 * tt)
+        out += np.sin(2 * np.pi * np.cumsum(f / RATE)) * np.exp(-tt / 0.015) * (t >= at) * 0.25
+    return out
+
+
+def swim(rng):
+    t = t_axis(0.35)
+    return puff(t, rng, 0.0, 0.05, 0.1, 250, 2600, 1.0) + puff(t, rng, 0.08, 0.03, 0.06, 600, 3500, 0.3)
 
 
 def craft(rng):
-    """Two quick wooden taps and a warm little chime."""
-    t = t_axis(0.9)
-    taps = wood_knock(t, rng, 1.3, 0.8) * 0.6
-    second = rng.uniform(0.09, 0.12)
-    taps += np.roll(wood_knock(t, rng, 1.1, 0.9) * 0.7, int(second * RATE)) * (t >= second)
-    chime_t = np.maximum(t - 0.22, 0)
-    note = rng.choice([523.25, 587.33, 659.25])
-    chime = (np.sin(2 * np.pi * note * chime_t) + 0.4 * np.sin(2 * np.pi * note * 2 * chime_t)
-             + 0.15 * np.sin(2 * np.pi * note * 3.01 * chime_t)) * env(chime_t, 0.004, 0.25) * (t >= 0.22) * 0.35
-    return room(taps + chime, rng, 0.3, 0.2)
+    """Two quick wooden taps and a soft pop."""
+    t = t_axis(0.3)
+    return knock(t, rng, 0.0, 300, 9, 0.03) + knock(t, rng, 0.07, 340, 9, 0.03, 0.8) \
+        + _at(pickup(rng), 0.14, len(t)) * 0.7
+
+
+def _at(signal, seconds, length):
+    """Places a short sound `seconds` into a buffer of `length` samples."""
+    out = np.zeros(length)
+    s = int(seconds * RATE)
+    n = min(len(signal), length - s)
+    out[s:s + n] = signal[:n]
+    return out
 
 
 def ui_click(rng):
-    t = t_axis(0.08)
-    tick = modes(t, rng, [rng.uniform(1800, 2100), 3400], [0.012, 0.006], [0.6, 0.3])
-    tap = band(noise(t, rng), 1000, 6000) * env(t, 0.0003, 0.003) * 0.4
-    return tick + tap
+    t = t_axis(0.06)
+    return click(t, rng, 0, 0.004, 800, 5000, 1.0) + knock(t, rng, 0, 900, 6, 0.01, 0.4)
 
 
 def door_open(rng):
-    t = t_axis(0.7)
-    latch = band(noise(t, rng), 1500, 8000) * env(t, 0.0004, 0.005) * 0.8
-    latch += modes(t, rng, [2400, 3700], [0.02, 0.012], [0.4, 0.2])
-    hinge_t = np.maximum(t - 0.06, 0)
-    pitch = rng.uniform(320, 400) * (1 + 0.25 * hinge_t)
-    pulses = band((np.sin(np.cumsum(2 * np.pi * pitch / RATE)) > 0.95).astype(float), 300, 5000)
-    hinge = pulses * np.clip(hinge_t / 0.05, 0, 1) * np.exp(-hinge_t / 0.3) * (t >= 0.06) * 0.6
-    swing = band(noise(t, rng), 200, 1500) * env(hinge_t, 0.05, 0.2) * 0.12
-    return room(latch + hinge + swing, rng, 0.25, 0.15)
+    t = t_axis(0.45)
+    latch = click(t, rng, 0, 0.004, 1500, 8000, 0.7)
+    pitch = rng.uniform(300, 380) * (1 + 0.3 * t)
+    pulses = band((np.sin(np.cumsum(2 * np.pi * pitch / RATE)) > 0.96).astype(float), 300, 4000)
+    creak = pulses * env(np.maximum(t - 0.05, 0), 0.04, 0.15) * (t >= 0.05) * 0.5
+    return latch + creak + knock(t, rng, 0.0, 240, 8, 0.03, 0.4)
 
 
 def door_close(rng):
-    t = t_axis(0.6)
-    thud = wood_knock(t, rng, 1.8, 0.7) * 1.2
-    frame = band(noise(t, rng), 50, 250) * env(t, 0.002, 0.06) * 1.2
-    latch_t = np.maximum(t - 0.02, 0)
-    latch = modes(latch_t, rng, [2600, 4100], [0.025, 0.012], [0.35, 0.2]) * (t >= 0.02)
-    return room(thud + frame + latch, rng, 0.25, 0.15)
+    t = t_axis(0.35)
+    return knock(t, rng, 0.0, 170, 9, 0.06, 1.0) + thud(t, rng, 0, 0.05, 0.8) + click(t, rng, 0.015, 0.004, 1800, 8000, 0.4)
 
 
-SOUNDS = {
-    "wood_place": wood_place, "wood_break": wood_break, "wood_hit": wood_hit,
-    "stone_place": stone_place, "stone_break": stone_break,
-    "glass_place": glass_place, "glass_break": glass_break,
-    "soil_dig": soil_dig, "soil_place": soil_place, "sand_dig": sand_dig,
-    "leaves_rustle": leaves_rustle,
-    "step_grass": step_grass, "step_sand": step_sand, "step_stone": step_stone,
-    "step_wood": step_wood, "step_soil": step_soil,
-    "tree_creak": tree_creak, "tree_fall": tree_fall,
-    "pickup": pickup, "craft": craft, "ui_click": ui_click,
-    "door_open": door_open, "door_close": door_close,
-}
+GROUPS = ["grass", "gravel", "sand", "stone", "wood", "snow"]
+SOUNDS = {}
+VARIANTS_OF = {}
+for _g in GROUPS:
+    SOUNDS[_g + "_step"] = globals()[_g + "_step"]
+    SOUNDS[_g + "_dig"] = globals()[_g + "_dig"]
+    VARIANTS_OF[_g + "_step"] = 6
+SOUNDS.update({
+    "glass_dig": glass_dig, "leaves_rustle": leaves_rustle, "tree_creak": tree_creak,
+    "tree_fall": tree_fall, "wood_hit": wood_hit, "pickup": pickup, "splash": splash,
+    "swim": swim, "craft": craft, "ui_click": ui_click, "door_open": door_open, "door_close": door_close,
+})
 
-# How loud each plays in the game (decibels), so footsteps sit under knocks.
-VOLUME = {
-    "step_grass": -10, "step_sand": -11, "step_stone": -11, "step_wood": -10, "step_soil": -11,
-    "ui_click": -12, "pickup": -8, "leaves_rustle": -4, "tree_fall": 0, "tree_creak": -5,
-    "craft": -6, "glass_break": -3,
-}
+# How loud each sound file is in the game, before the per-use volume (dB).
+VOLUME = {"ui_click": -10, "pickup": -6, "leaves_rustle": -5, "craft": -6, "swim": -8, "splash": -3}
 
 
 def write_wav(path, signal):
@@ -388,13 +390,13 @@ def main():
     os.makedirs(out, exist_ok=True)
     manifest = {}
     for name in SOUNDS:
-        files = [f"{name}_{i + 1}.wav" for i in range(VARIANTS)]
-        manifest[name] = {"files": files, "volume_db": VOLUME.get(name, -2)}
+        files = [f"{name}_{i + 1}.wav" for i in range(VARIANTS_OF.get(name, VARIANTS))]
+        manifest[name] = {"files": files, "volume_db": VOLUME.get(name, 0)}
         if name not in names:
             continue
         for i, file in enumerate(files):
             rng = np.random.default_rng(sum(map(ord, name)) * 31 + i)
-            write_wav(os.path.join(out, file), finish(SOUNDS[name](rng)))
+            write_wav(os.path.join(out, file), finish(SOUNDS[name](rng), peak_db=-1.5, fade=0.004))
         print("made", name)
     with open(os.path.join(out, "manifest.json"), "w") as f:
         json.dump(manifest, f, indent=1)

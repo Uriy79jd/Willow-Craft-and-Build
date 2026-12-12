@@ -107,6 +107,7 @@ func _physics_process(delta: float) -> void:
 	if flying and not Game.is_creative():
 		flying = false
 	var swimming := not flying and world != null and world.is_water(global_position + Vector3.UP * 0.5)
+	_water_sounds(swimming, delta)
 	var jumping := not Game.ui_open and (_want_jump or jump_held or Input.is_action_pressed("jump"))
 	# Like Minecraft on a phone or console: a small push walks, pushing the
 	# stick all the way forward runs. Ease off and you're back to walking.
@@ -150,6 +151,7 @@ func _physics_process(delta: float) -> void:
 		_want_jump = false
 
 	move_and_slide()
+	_landing_sound()
 	_step_up(dir)
 	_auto_jump(dir)
 	_check_stuck(delta)
@@ -198,27 +200,62 @@ func _animate(delta: float) -> void:
 		if not first_person:
 			var yaw := atan2(-velocity.x, -velocity.z)
 			visual.rotation.y = lerp_angle(visual.rotation.y, yaw, 1.0 - exp(-delta * 12.0))
-		var before := floori(_bob / PI)
 		_bob += delta * flat.length() * 2.6
-		if floori(_bob / PI) != before and is_on_floor() and not flying:
-			_footstep()
+		# A footstep every 1.7 blocks walked, Minecraft's pace.
+		if is_on_floor() and not flying:
+			_step_distance += flat.length() * delta
+			if _step_distance >= STEP_EVERY:
+				_step_distance -= STEP_EVERY
+				_footstep()
 	else:
 		_bob = lerpf(_bob, roundf(_bob / PI) * PI, 1.0 - exp(-delta * 8.0))
 	visual.position.y = absf(sin(_bob)) * 0.08
+
+
+var _was_swimming := false
+var _was_on_floor := true
+var _fall_speed := 0.0
+var _swim_distance := 0.0
+
+
+## A splash going into water and soft strokes while you swim, like Minecraft.
+func _water_sounds(swimming: bool, delta: float) -> void:
+	if swimming and not _was_swimming and velocity.y < -2.0:
+		Sound.play(&"splash", global_position, clampf(-velocity.y * 0.6 - 6.0, -6.0, 0.0), 0.1)
+	if swimming:
+		_swim_distance += Vector3(velocity.x, velocity.y * 0.5, velocity.z).length() * delta
+		if _swim_distance > 2.2:
+			_swim_distance = 0.0
+			Sound.play(&"swim", global_position, -4.0, 0.12)
+	_was_swimming = swimming
+
+
+## A landing thump on whatever's underfoot after a fall.
+func _landing_sound() -> void:
+	var on_floor := is_on_floor()
+	if on_floor and not _was_on_floor and _fall_speed > 6.0 and not _was_swimming:
+		Sound.block(_ground_group(), &"land", global_position, clampf(_fall_speed - 12.0, -6.0, 2.0))
+	if not on_floor:
+		_fall_speed = maxf(-velocity.y, 0.0)
+	_was_on_floor = on_floor
+
+
+const STEP_EVERY := 1.7
+var _step_distance := 0.0
+
+
+## The sound set of what's underfoot (a built piece or a ground block).
+func _ground_group() -> StringName:
+	var feet := global_position
+	var cell := Vector3i(floori(feet.x), floori(feet.y - 0.1), floori(feet.z))
+	var on_piece: StringName = world.build.item_at(cell)
+	if on_piece != &"":
+		return Sound.group_for_item(on_piece)
+	return Sound.group_for_block(world.block_at(world.cell_of(feet + Vector3.DOWN * 0.2)))
 
 
 ## One footstep, sounding like whatever is underfoot.
 func _footstep() -> void:
 	if world == null:
 		return
-	var feet := global_position
-	var cell := Vector3i(floori(feet.x), floori(feet.y - 0.1), floori(feet.z))
-	var on_piece: StringName = world.build.item_at(cell)
-	var name: StringName
-	if on_piece != &"":
-		name = StringName("step_" + Sound.family(on_piece))
-		if name == &"step_glass":
-			name = &"step_stone"
-	else:
-		name = Sound.step_for_block(world.block_at(world.cell_of(feet + Vector3.DOWN * 0.2)))
-	Sound.play(name, feet, -2.0 if crouching else (1.5 if sprinting else 0.0), 0.08)
+	Sound.block(_ground_group(), &"step", global_position, -3.0 if crouching else (1.0 if sprinting else 0.0))
