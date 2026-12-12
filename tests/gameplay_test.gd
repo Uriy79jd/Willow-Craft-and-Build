@@ -277,7 +277,11 @@ func _run() -> void:
 	main.hud.toggle_inventory()
 	await get_tree().process_frame
 	_check(not cursor.is_active(), "the cursor hides when the inventory closes")
+	main.hud._show_touch_buttons()
+	_check(not main.hud._jump.visible and not main.hud._crouch.visible, "Jump and Crouch hide with a controller")
 	Controls.pretend_controller = false
+	main.hud._show_touch_buttons()
+	_check(main.hud._jump.visible and main.hud._crouch.visible, "Jump and Crouch come back without a controller")
 	game.set_mode(mode_before)
 
 	# Sand with nothing under it falls, like Minecraft.

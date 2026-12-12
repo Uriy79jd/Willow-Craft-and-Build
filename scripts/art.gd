@@ -39,6 +39,8 @@ static func terrain_material() -> ShaderMaterial:
 		m.set_shader_parameter(name + "_tex", load("res://textures/%s.png" % name))
 		m.set_shader_parameter(name + "_n", load("res://textures/%s_n.png" % name))
 	m.set_shader_parameter("ore_mask", load("res://textures/ore_mask.png"))
+	m.set_shader_parameter("grass_side_tex", load("res://textures/grass_side.png"))
+	m.set_shader_parameter("grass_side_n", load("res://textures/grass_side_n.png"))
 	_cache["terrain"] = m
 	return m
 

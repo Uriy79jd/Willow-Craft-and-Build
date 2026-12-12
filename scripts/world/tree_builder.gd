@@ -110,6 +110,12 @@ static func all_kinds() -> Array[String]:
 
 
 static func build(kind: String) -> ArrayMesh:
+	# Trees are made of blocks now, to match the world (see BlockTree).
+	return BlockTree.build(kind)
+
+
+## The older, rounded tree (no longer used for the world's trees).
+static func build_smooth(kind: String) -> ArrayMesh:
 	var b := TreeBuilder.new()
 	var mesh := b._build(species_of(kind), variant_of(kind))
 	_hive_spots[kind] = b._hive_spot
@@ -118,6 +124,10 @@ static func build(kind: String) -> ArrayMesh:
 
 ## Where on a tree of this kind a beehive hangs (see _hive_spots); [] if none.
 static func hive_spot(kind: String) -> Array:
+	return BlockTree.hive(kind)
+
+
+static func _smooth_hive_spot(kind: String) -> Array:
 	if not _hive_spots.has(kind):
 		Art.tree_mesh(kind)
 	if not _hive_spots.has(kind):
@@ -149,8 +159,39 @@ func _build(species: String, variant: int) -> ArrayMesh:
 	return mesh
 
 
-## A low leafy bush made of the same leaf cards as the trees.
+## A bush: one leaf block, like a little tree with no trunk.
 static func build_bush() -> ArrayMesh:
+	var t := BlockTree.new()
+	t.species = "oak"
+	t.cells[Vector3i.ZERO] = BlockTree.LEAF
+	var mesh := t.mesh(1)
+	return mesh
+
+
+## A boulder: a few stone blocks of different sizes huddled together.
+static func build_rock(_seed := 3) -> ArrayMesh:
+	var s := _Surface.new()
+	var parts := [[Vector3(0, 0.3, 0), 0.6], [Vector3(0.32, 0.2, 0.18), 0.4], [Vector3(-0.28, 0.15, -0.22), 0.3]]
+	for p: Array in parts:
+		var c: Vector3 = p[0]
+		var size: float = p[1]
+		for n: Vector3 in [Vector3.RIGHT, Vector3.LEFT, Vector3.UP, Vector3.DOWN, Vector3.BACK, Vector3.FORWARD]:
+			var up := Vector3.UP if absf(n.y) < 0.5 else Vector3.FORWARD
+			var right := up.cross(n)
+			var first := s.verts.size()
+			var shade := Color(1, 1, 1, 1) * (1.0 if n.y > 0.5 else 0.9)
+			for v: Array in [[-1, 1, Vector2(0, 0)], [1, 1, Vector2(1, 0)], [1, -1, Vector2(1, 1)], [-1, -1, Vector2(0, 1)]]:
+				var pos: Vector3 = c + n * size * 0.5 + right * size * 0.5 * (v[0] as float) + up * size * 0.5 * (v[1] as float)
+				s.add(pos, n, (v[2] as Vector2) * size, shade, 0.0, right)
+			s.quad(first, first + 1, first + 2, first + 3)
+	var mesh := ArrayMesh.new()
+	var m := BlockTree.log_material("rock").duplicate() as StandardMaterial3D
+	s.commit(mesh, m)
+	return mesh
+
+
+## The older bush made of leaf cards (no longer used).
+static func build_smooth_bush() -> ArrayMesh:
 	var b := TreeBuilder.new()
 	b._p = SPECIES["apple_tree"].duplicate()
 	b._p["card"] = 0.85
@@ -169,8 +210,8 @@ static func build_bush() -> ArrayMesh:
 	return mesh
 
 
-## A lumpy boulder: a sphere pushed in and out by noise, with our rock texture.
-static func build_rock(seed := 3) -> ArrayMesh:
+## The older lumpy boulder (no longer used).
+static func build_smooth_rock(seed := 3) -> ArrayMesh:
 	var noise := FastNoiseLite.new()
 	noise.seed = seed
 	noise.frequency = 1.4

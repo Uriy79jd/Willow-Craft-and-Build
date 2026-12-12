@@ -474,6 +474,10 @@ static func water_level(cell: Vector3i, top: int, edits: Dictionary, water: Dict
 
 
 ## Top of the water in a cell, 0..1 of the block.
+## Deepest water the surface colour tells apart, in blocks.
+const WATER_DEPTH_MAX := 12
+
+
 static func water_height(level: int) -> float:
 	if level >= WATER_SOURCE:
 		return 0.875
@@ -517,6 +521,18 @@ func build_water(coord: Vector3i, tops: PackedInt32Array, edits: Dictionary, wat
 	var verts := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var indices := PackedInt32Array()
+	var colors := PackedColorArray()
+	# How deep the water runs under a cell, in blocks (0 where there's none),
+	# so the surface can tint shallow water turquoise and deep water blue.
+	var depths := {}
+	var depth_at := func(local: Vector3i) -> float:
+		if depths.has(local):
+			return depths[local]
+		var d := 0
+		while d < WATER_DEPTH_MAX and get_level.call(local + Vector3i(0, -d, 0)) > 0:
+			d += 1
+		depths[local] = float(d)
+		return float(d)
 	for local: Vector3i in cells:
 		var level: int = get_level.call(local)
 		if level <= 0:
@@ -544,8 +560,19 @@ func build_water(coord: Vector3i, tops: PackedInt32Array, edits: Dictionary, wat
 		var top_pts := [p0 + Vector3(0, corner[0], 0), p0 + Vector3(1, corner[1], 0), p0 + Vector3(1, corner[2], 1), p0 + Vector3(0, corner[3], 1)]
 		if above <= 0:
 			_water_quad(verts, normals, indices, top_pts, Vector3.UP)
+			# Each corner averages the depth of the four columns around it, so
+			# the colour fades smoothly toward the shore.
+			for q in 4:
+				var c: Vector2i = _QUAD[q]
+				var sum := 0.0
+				for dz in range(c.y - 1, c.y + 1):
+					for dx in range(c.x - 1, c.x + 1):
+						sum += depth_at.call(local + Vector3i(dx, 0, dz))
+				colors.append(Color(sum / 4.0 / WATER_DEPTH_MAX, 0, 0, 1))
 		if get_level.call(local + Vector3i.DOWN) <= 0 and not _cell_solid_local(local + Vector3i.DOWN, origin, tops, s, edits):
 			_water_quad(verts, normals, indices, [p0, p0 + Vector3(1, 0, 0), p0 + Vector3(1, 0, 1), p0 + Vector3(0, 0, 1)], Vector3.DOWN)
+			for q in 4:
+				colors.append(Color(1.0 / WATER_DEPTH_MAX, 0, 0, 1))
 		# Sides against open air.
 		for side: Array in [[Vector3i(0, 0, -1), 0, 1], [Vector3i(1, 0, 0), 1, 2], [Vector3i(0, 0, 1), 2, 3], [Vector3i(-1, 0, 0), 3, 0]]:
 			var d: Vector3i = side[0]
@@ -555,11 +582,14 @@ func build_water(coord: Vector3i, tops: PackedInt32Array, edits: Dictionary, wat
 			var a: Vector3 = top_pts[side[1]]
 			var b: Vector3 = top_pts[side[2]]
 			_water_quad(verts, normals, indices, [Vector3(a.x, p0.y, a.z), Vector3(b.x, p0.y, b.z), b, a], Vector3(d))
+			for q in 4:
+				colors.append(Color(1.0 / WATER_DEPTH_MAX, 0, 0, 1))
 	var out := {}
 	if not verts.is_empty():
 		out["water_vertices"] = verts
 		out["water_normals"] = normals
 		out["water_indices"] = indices
+		out["water_colors"] = colors
 	return out
 
 
@@ -667,6 +697,11 @@ func _scatter_props(coord: Vector3i, edits: Dictionary, tops: PackedInt32Array) 
 		if kind == "":
 			continue
 		used[Vector2i(cx, cz)] = true
+		if kind != "rock":
+			# Trees and bushes are blocks: they turn in quarter turns and keep
+			# their size, so they line up with the ground.
+			yaw = snappedf(yaw, PI / 2)
+			size = 1.0
 		var basis := Basis(Vector3.UP, yaw).scaled(Vector3.ONE * size)
 		# Rocks sit a little into the block so they look settled, not perched.
 		var sink := 0.18 if kind == "rock" else 0.0

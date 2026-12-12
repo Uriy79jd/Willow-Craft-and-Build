@@ -73,6 +73,9 @@ func _run() -> void:
 			continue
 		if not wanted.is_empty() and not wanted.has(String(id)):
 			continue
+		# Plants with a pixel picture get it as their icon (tools/make_plant_icons.py).
+		if info.get("kind") == "plant" and ResourceLoader.exists("res://textures/plant_%s.png" % id):
+			continue
 		var mesh: Mesh
 		if info.get("kind") == "plant":
 			mesh = Plants.mesh(String(id))

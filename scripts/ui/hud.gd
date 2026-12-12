@@ -99,7 +99,9 @@ func _ready() -> void:
 	Game.mode_changed.connect(func(_m: Game.Mode) -> void: _refresh())
 	Game.toast.connect(show_toast)
 	get_viewport().size_changed.connect(_apply_safe_area)
-	Input.joy_connection_changed.connect(func(_d: int, _c: bool) -> void: _crosshair.queue_redraw())
+	Input.joy_connection_changed.connect(func(_d: int, _c: bool) -> void:
+		_crosshair.queue_redraw()
+		_show_touch_buttons())
 	_apply_safe_area()
 	_refresh()
 
@@ -620,9 +622,22 @@ func _refresh() -> void:
 		_show_item(inv_slot, Game.hotbar[i])
 		inv_slot.set_pressed_no_signal(i == Game.selected_slot)
 	_mode_button.text = "Game mode: Creative (switch)" if Game.is_creative() else "Game mode: Survival (switch)"
-	_crouch.visible = true
+	_show_touch_buttons()
 	if is_inventory_open():
 		_show_tab(_tab)
+
+
+## The on-screen Jump and Crouch buttons only show without a controller; with
+## one plugged in or paired, its own buttons do the jumping and crouching.
+func _show_touch_buttons() -> void:
+	var touch := not Controls.has_controller()
+	_jump.visible = touch
+	_crouch.visible = touch
+	if not touch:
+		# Let go of anything a thumb was holding when the controller arrived.
+		if _jump.button_pressed:
+			jump_changed.emit(false)
+		_jump.set_pressed_no_signal(false)
 
 
 func _apply_safe_area() -> void:

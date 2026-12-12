@@ -7,6 +7,9 @@ render_mode specular_toon, cull_back;
 
 uniform sampler2D grass_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D grass_n : hint_normal, filter_linear_mipmap, repeat_enable;
+// Dirt with a ragged grass lip; alpha marks the grass pixels (tinted like the top).
+uniform sampler2D grass_side_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D grass_side_n : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform sampler2D dirt_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D dirt_n : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform sampler2D sand_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -61,10 +64,16 @@ void fragment() {
 	vec3 cell = floor(world_pos - local_normal * 0.01);
 	float wobble = fract(sin(dot(cell.xz, vec2(12.9898, 78.233)) + cell.y * 3.1) * 43758.5);
 
-	// On top, grass spreads over 3 x 3 blocks so the pattern doesn't repeat per block.
-	vec2 grass_uv = top ? world_pos.xz / 3.0 : uv;
-	vec3 grass = texture(grass_tex, grass_uv).rgb * mix(dry_tint, lush_tint, UV.y);
-	grass *= 0.88 + texture(grass_tex, world_pos.xz * 0.035).g * 0.25;
+	// Every block shows its own 32-pixel face, like Minecraft. Turn each top a
+	// quarter turn by its position so a field doesn't show a repeating grid.
+	vec2 grass_uv = uv;
+	if (top) {
+		float turn = floor(wobble * 4.0);
+		vec2 f = inside;
+		f = turn < 1.0 ? f : (turn < 2.0 ? vec2(1.0 - f.y, f.x) : (turn < 3.0 ? 1.0 - f : vec2(f.y, 1.0 - f.x)));
+		grass_uv = floor(face) + f;
+	}
+	vec3 grass = textureGrad(grass_tex, grass_uv, dFdx(face), dFdy(face)).rgb * mix(dry_tint, lush_tint, UV.y);
 	vec3 col;
 	vec3 nrm;
 	float rough = 0.95;
@@ -73,7 +82,7 @@ void fragment() {
 	bool grassy = id == GRASS || id == GRASS_GRAZED || id == GRASS_BALD;
 	if (grassy || id == SNOW) {
 		vec3 cover = grassy ? grass : vec3(0.94, 0.96, 1.0) * (0.92 + 0.08 * texture(sand_tex, uv).r);
-		vec3 cover_n = grassy ? texture(grass_n, grass_uv).rgb : vec3(0.5, 0.5, 1.0);
+		vec3 cover_n = grassy ? textureGrad(grass_n, grass_uv, dFdx(face), dFdy(face)).rgb : vec3(0.5, 0.5, 1.0);
 		// Nibbled grass: soft-edged bare patches where the soil shows through.
 		float bare = 0.0;
 		if (id == GRASS_GRAZED || id == GRASS_BALD) {
@@ -88,19 +97,20 @@ void fragment() {
 			col = texture(dirt_tex, uv).rgb;
 			nrm = texture(dirt_n, uv).rgb;
 			if (!bottom) {
-				// A ragged lip of grass (or snow) hanging over the side.
-				float x = face.x;
-				float edge = 0.8 - 0.07 * sin(x * 21.0 + cell.y) - 0.05 * sin(x * 47.0 + 1.3) - 0.04 * wobble;
-				float lip = smoothstep(edge - 0.02, edge + 0.02, inside.y);
-				col = mix(col, cover * 0.92, lip * (1.0 - bare * 0.8));
-				nrm = mix(nrm, cover_n, lip);
+				// The drawn grass lip down the side (snow uses the same shape).
+				vec2 side_uv = vec2(inside.x, 1.0 - inside.y);
+				vec4 side = texture(grass_side_tex, side_uv);
+				float lip = side.a * (1.0 - bare * 0.8);
+				vec3 lip_col = grassy ? side.rgb * mix(dry_tint, lush_tint, UV.y) : vec3(0.94, 0.96, 1.0) * (0.85 + 0.15 * side.g);
+				col = mix(side.rgb, lip_col, lip);
+				nrm = texture(grass_side_n, side_uv).rgb;
 			}
 		}
 	} else if (id == DIRT) {
 		col = texture(dirt_tex, uv).rgb;
 		nrm = texture(dirt_n, uv).rgb;
 	} else if (id == SAND) {
-		vec2 sand_uv = top ? world_pos.xz / 3.0 : uv;
+		vec2 sand_uv = uv;
 		col = texture(sand_tex, sand_uv).rgb;
 		nrm = texture(sand_n, sand_uv).rgb;
 	} else {
@@ -112,7 +122,8 @@ void fragment() {
 			rock = rock * 0.35 + vec3(0.06) * mottle;
 		} else if (id >= COAL && id <= GOLD) {
 			// Chunky ore specks.
-			float speck = smoothstep(0.35, 0.6, texture(ore_mask, uv * 1.6 + wobble).r);
+			// Whole ore pixels, shifted by a pixel count per block so blocks differ.
+			float speck = smoothstep(0.3, 0.45, texture(ore_mask, uv + floor(wobble * 32.0) / 32.0).r);
 			vec3 ore = id == COAL ? coal_color : (id == COPPER ? copper_color : (id == IRON ? iron_color : gold_color));
 			rock = mix(rock, ore, speck);
 			if (id != COAL) {

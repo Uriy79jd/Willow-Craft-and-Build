@@ -46,6 +46,7 @@ var _autosave_timer := 0.0
 
 
 func _ready() -> void:
+	_pick_sky()
 	var spawn := world.generator.find_spawn()
 	var saved: Dictionary = Saves.pending
 	Saves.pending = {}
@@ -949,14 +950,32 @@ func _update_foliage(delta: float) -> void:
 
 ## Draws the world as far as the Render distance setting says, and thins the
 ## haze to match, so the far edge always fades softly into the sky.
+## The phone's renderer works the clouds out at quarter resolution; the
+## Compatibility renderer has no such pass, so it gets the per-pixel version.
+func _pick_sky() -> void:
+	if RenderingServer.get_current_rendering_method() != "gl_compatibility":
+		return
+	var env_node := get_node_or_null("Environment") as WorldEnvironment
+	if env_node == null or env_node.environment == null or env_node.environment.sky == null:
+		return
+	var mat := env_node.environment.sky.sky_material as ShaderMaterial
+	if mat != null:
+		mat.shader = load("res://shaders/sky_simple.gdshader")
+
+
 func _apply_render_distance() -> void:
 	var chunks: int = Saves.settings["render_distance"]
 	world.view_radius = chunks
 	var env_node := get_node_or_null("Environment") as WorldEnvironment
 	if env_node != null and env_node.environment != null:
 		_air_fog_density = 0.0045 * 5.0 / chunks
+		# Clear air close by; a light blue haze only toward the far edge.
+		var env := env_node.environment
+		env.fog_depth_begin = chunks * 16.0 * 0.82
+		env.fog_depth_end = chunks * 16.0 * 1.0
 		if not _underwater:
-			env_node.environment.fog_density = _air_fog_density
+			env.fog_mode = Environment.FOG_MODE_DEPTH
+			env.fog_density = 1.0
 	var cam := get_viewport().get_camera_3d()
 	if cam != null:
 		cam.far = maxf(200.0, chunks * 16.0 * 2.5)
@@ -993,11 +1012,13 @@ func _update_underwater() -> void:
 			_air_fog_color = env.fog_light_color
 			_air_fog_sky = env.fog_sky_affect
 			env.fog_light_color = WATER_FOG_COLOR
+			env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
 			env.fog_density = WATER_FOG_DENSITY
 			env.fog_sky_affect = 1.0
 		else:
 			env.fog_light_color = _air_fog_color
-			env.fog_density = _air_fog_density
+			env.fog_mode = Environment.FOG_MODE_DEPTH
+			env.fog_density = 1.0
 			env.fog_sky_affect = _air_fog_sky
 	if _water_tint == null:
 		var layer := CanvasLayer.new()

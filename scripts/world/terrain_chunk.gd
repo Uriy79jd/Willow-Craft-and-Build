@@ -73,6 +73,8 @@ func apply_water(data: Dictionary) -> void:
 	arrays[Mesh.ARRAY_VERTEX] = data["water_vertices"]
 	arrays[Mesh.ARRAY_NORMAL] = data["water_normals"]
 	arrays[Mesh.ARRAY_INDEX] = data["water_indices"]
+	if data.has("water_colors"):
+		arrays[Mesh.ARRAY_COLOR] = data["water_colors"]
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	if _water == null:
@@ -149,6 +151,18 @@ func _props() -> StaticBody3D:
 
 
 func _add_trunk_shape(xform: Transform3D, tree_index: int) -> void:
+	var kind: String = trees[tree_index]["kind"]
+	for box: AABB in BlockTree.boxes(kind):
+		var shape := CollisionShape3D.new()
+		var b := BoxShape3D.new()
+		b.size = box.size
+		shape.shape = b
+		shape.transform = Transform3D(xform.basis.orthonormalized(), xform * box.get_center())
+		shape.set_meta(&"tree_index", tree_index)
+		_props().add_child(shape)
+
+
+func _add_smooth_trunk_shape(xform: Transform3D, tree_index: int) -> void:
 	var cylinder := CylinderShape3D.new()
 	cylinder.radius = 0.35 * xform.basis.get_scale().x
 	cylinder.height = 3.2 * xform.basis.get_scale().y
@@ -353,7 +367,8 @@ func _draw_plants() -> void:
 			var cell: Vector3i = list[i][0]
 			var p: Array = list[i][1]
 			var off: Vector2 = p[4]
-			var basis := Basis(Vector3.UP, p[2]).scaled(Vector3.ONE * float(p[3]))
-			mm.set_instance_transform(i, Transform3D(basis, Vector3(cell) - origin + Vector3(0.5 + off.x, 0.0, 0.5 + off.y)))
+			# Like Minecraft's plants: crossed corner to corner, never turned or
+			# resized, only nudged a little off the middle of their block.
+			mm.set_instance_transform(i, Transform3D(Basis(), Vector3(cell) - origin + Vector3(0.5 + off.x * 0.8, 0.0, 0.5 + off.y * 0.8)))
 			mm.set_instance_custom_data(i, p[1])
 		mmi.multimesh = mm

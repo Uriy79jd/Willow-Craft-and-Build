@@ -31,11 +31,14 @@ const NAMES := {
 
 ## How tall each plant stands, in blocks (for aiming at it).
 const HEIGHT := {
-	"short_grass": 0.45, "tall_grass": 1.3,
-	"daisy": 0.4, "buttercup": 0.38, "poppy": 0.45, "cornflower": 0.45,
-	"pink_tulip": 0.5, "orange_tulip": 0.5,
-	"lavender": 0.8, "lupine": 1.0, "foxglove": 1.25, "sunflower": 1.75,
+	"short_grass": 0.62, "tall_grass": 1.7,
+	"daisy": 0.6, "buttercup": 0.6, "poppy": 0.6, "cornflower": 0.6,
+	"pink_tulip": 0.62, "orange_tulip": 0.62,
+	"lavender": 0.85, "lupine": 0.9, "foxglove": 0.95, "sunflower": 1.8,
 }
+
+## Plants drawn two blocks tall.
+const TWO_TALL := ["tall_grass", "sunflower"]
 
 ## Saplings: one for every kind of tree, with its leaf colour and shape.
 ## Planted in survival they grow into a tree after a few minutes; in creative
@@ -102,6 +105,9 @@ static func material() -> ShaderMaterial:
 static func mesh(id: String) -> ArrayMesh:
 	if _meshes.has(id):
 		return _meshes[id]
+	if ResourceLoader.exists("res://textures/plant_%s.png" % id):
+		_meshes[id] = _sprite_mesh(id)
+		return _meshes[id]
 	var b := _Builder.new()
 	b.rng.seed = hash(id)
 	match id:
@@ -145,6 +151,41 @@ static func mesh(id: String) -> ArrayMesh:
 				_sapling(b, sapling_species(id))
 	var m := b.commit(material())
 	_meshes[id] = m
+	return m
+
+
+## Two crossed pictures through the middle of the block, corner to corner,
+## like Minecraft's grass and flowers.
+static func _sprite_mesh(id: String) -> ArrayMesh:
+	var tall := 1.8 if id in TWO_TALL else 1.0
+	var half := 0.45
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var indices := PackedInt32Array()
+	for diag: Vector3 in [Vector3(1, 0, 1), Vector3(1, 0, -1)]:
+		var a := -diag * half
+		var b := diag * half
+		var n := diag.cross(Vector3.UP).normalized()
+		var first := verts.size()
+		verts.append_array([a + Vector3.UP * tall, b + Vector3.UP * tall, b, a])
+		uvs.append_array([Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)])
+		for i in 4:
+			normals.append(n)
+		indices.append_array([first, first + 1, first + 2, first, first + 2, first + 3])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://shaders/plant_sprite.gdshader")
+	mat.set_shader_parameter("sprite", load("res://textures/plant_%s.png" % id))
+	mat.set_shader_parameter("tall", tall)
+	m.surface_set_material(0, mat)
 	return m
 
 
