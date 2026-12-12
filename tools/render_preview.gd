@@ -64,6 +64,14 @@ func _build() -> void:
 	var row_front := [["oak", "Oak"], ["maple", "Maple"], ["cherry", "Cherry"], ["apple_tree", "Apple tree"]]
 	var heights := { "pine": 8.6, "spruce": 7.8, "palm": 6.4, "birch": 6.6 }
 	var rows := [[row_back, -9.0, 9.0], [row_front, 3.0, 9.0]]
+	var fixed := {}
+	if _what == "sizes":
+		# Every size of oak in front (young, small, ordinary, big, tall), other
+		# species in their bigger sizes behind.
+		row_back = [["spruce_v3", "Tall spruce"], ["birch_v3", "Tall birch"], ["maple_v2", "Big maple"], ["cherry_v2", "Big cherry"], ["pine_v0", "Pine"]]
+		row_front = [["oak_v4", "Young"], ["oak_v0", "Small"], ["oak_v1", "Ordinary"], ["oak_v2", "Big"], ["oak_v3", "Tall"]]
+		rows = [[row_back, -12.0, 11.0], [row_front, 2.0, 9.0]]
+		fixed = { "x": true }
 	for row: Array in rows:
 		var list: Array = row[0]
 		for i in list.size():
@@ -71,9 +79,9 @@ func _build() -> void:
 			var p: Vector3 = spot + Vector3((i - (list.size() - 1) * 0.5) * (row[2] as float), 0, row[1])
 			p.y = gen.base_height(p.x, p.z) - 0.05
 			var mi := MeshInstance3D.new()
-			mi.mesh = Art.tree_mesh("%s_v%d" % [kind, i % TreeBuilder.VARIANTS])
+			mi.mesh = Art.tree_mesh(kind if fixed else "%s_v%d" % [kind, i % TreeBuilder.VARIANTS])
 			mi.position = p
-			mi.rotation.y = 0.9 * i
+			mi.rotation.y = (i % 4) * PI / 2 if fixed else 0.9 * i
 			scene.add_child(mi)
 			var label := Label3D.new()
 			label.text = list[i][1]
@@ -83,7 +91,7 @@ func _build() -> void:
 			label.modulate = Color(1, 0.98, 0.93)
 			label.outline_modulate = Color(0.3, 0.2, 0.12)
 			label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-			label.position = p + Vector3(0, heights.get(kind, 6.0), 0)
+			label.position = p + Vector3(0, mi.mesh.get_aabb().end.y + 0.8 if fixed else heights.get(kind, 6.0), 0)
 			scene.add_child(label)
 	# A bush, a rock and flowers in front, for scale.
 	for extra: Array in [[Art.bush_mesh(), Vector3(-6.0, 0, 8.0)], [Art.rock_mesh(), Vector3(5.5, 0, 8.5)], [Art.flowers_mesh(), Vector3(0.5, 0, 9.0)]]:
@@ -451,7 +459,7 @@ func _flat_spot(gen: TerrainGenerator) -> Vector3:
 
 func _environment() -> WorldEnvironment:
 	var sky_mat := ShaderMaterial.new()
-	sky_mat.shader = load("res://shaders/sky.gdshader")
+	sky_mat.shader = load("res://shaders/sky_simple.gdshader")
 	var sky := Sky.new()
 	sky.sky_material = sky_mat
 	var env := Environment.new()

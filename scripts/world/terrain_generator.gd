@@ -697,11 +697,6 @@ func _scatter_props(coord: Vector3i, edits: Dictionary, tops: PackedInt32Array) 
 		if kind == "":
 			continue
 		used[Vector2i(cx, cz)] = true
-		if kind != "rock":
-			# Trees and bushes are blocks: they turn in quarter turns and keep
-			# their size, so they line up with the ground.
-			yaw = snappedf(yaw, PI / 2)
-			size = 1.0
 		var basis := Basis(Vector3.UP, yaw).scaled(Vector3.ONE * size)
 		# Rocks sit a little into the block so they look settled, not perched.
 		var sink := 0.18 if kind == "rock" else 0.0

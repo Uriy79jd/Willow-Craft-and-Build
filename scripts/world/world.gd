@@ -467,7 +467,7 @@ func plant_tree(cell: Vector3i, species: String) -> bool:
 	var coord := chunk_coord(Vector3(cell) + Vector3(0.5, 0.5, 0.5))
 	var local := origin - Vector3(coord * N)
 	var kind := "%s_v%d" % [species, randi() % TreeBuilder.VARIANTS]
-	var basis := Basis(Vector3.UP, (randi() % 4) * PI / 2)
+	var basis := Basis(Vector3.UP, randf() * TAU).scaled(Vector3.ONE * randf_range(0.85, 1.1))
 	var xform := Transform3D(basis, local)
 	var key := "%d,%d,%d,%d,%d" % [coord.x, coord.y, coord.z, roundi(local.x * 10.0), roundi(local.z * 10.0)]
 	_removed_trees.erase(key)
@@ -874,8 +874,8 @@ func chop_tree(chunk: TerrainChunk, index: int, from: Vector3) -> bool:
 	falling.start(Art.tree_mesh(tree["kind"]), xform, away)
 	falling.landed.connect(func(trunk_from: Vector3, trunk_to: Vector3) -> void:
 		Sound.play(&"tree_fall", trunk_from.lerp(trunk_to, 0.5), 2.0, 0.08)
-		# One log for each block of trunk, like Minecraft.
-		var drops := { &"wood": BlockTree.height(tree["kind"]), &"leaves": randi_range(2, 4), &"sticks": randi_range(0, 2) }
+		# Blocks of wood, one for about each block of trunk.
+		var drops := { &"wood": randi_range(4, 6), &"leaves": randi_range(2, 4), &"sticks": randi_range(0, 2) }
 		var species := TreeBuilder.species_of(tree["kind"])
 		if species == "apple_tree":
 			drops[&"apples"] = randi_range(1, 3)

@@ -1,6 +1,12 @@
 {
  "_about": "Everything you can build. Read by the game (scripts/world/blocks.gd) and by tools/make_icons.py. Boxes are [size, centre] or [size, centre, material] in a 1 m cell whose floor centre is the origin; -Z is the front and faces the player when placed. Material keys: a material id below, or paint:#rrggbb for a plain colour. In a piece, \"$frame\" means the piece's own material (a cream frame for glass) and \"$glass\" means its glass (clear for other materials).",
  "materials": {
+  "log": {
+   "name": "Wood",
+   "special": "log",
+   "pieces": [],
+   "cost": {}
+  },
   "planks": {
    "name": "Planks",
    "texture": "planks",

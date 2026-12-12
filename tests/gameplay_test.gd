@@ -550,7 +550,13 @@ func _check_beds_saplings_rocks_water(world: World, player: Player, game: Node) 
 	var saved_before: int = world.save_state()["planted_trees"].size()
 	_check(world.plant_tree(open[0], "oak"), "creative: a sapling becomes a full tree at once")
 	_check(world.save_state()["planted_trees"].size() == saved_before + 1, "a planted tree is saved")
+	# A sapling needs soil under it (not sand), so pick a spot that has it.
 	var sap := open[1]
+	for c: Vector3i in open.slice(1):
+		world.break_plant(c)
+		if world.can_plant(c, "birch_sapling"):
+			sap = c
+			break
 	world.break_plant(sap)
 	if world.plant(sap, "birch_sapling"):
 		_check(world.plant_at(sap) == "birch_sapling", "a birch sapling can be planted")
@@ -583,6 +589,12 @@ func _check_beds_saplings_rocks_water(world: World, player: Player, game: Node) 
 		_check(world.save_state()["removed_rocks"].size() > 0, "broken rocks are saved")
 	else:
 		print("  (no rock near the start to test)")
+
+	# Wood from trees is a block you can place, and still makes planks.
+	_check(Items.is_placeable(&"wood") and Blocks.is_full_block(&"wood"), "wood from trees is a block you can place")
+	var wood_spot := Vector3i(gx - 5, world.top_at(gx - 5, gz) + 1, gz)
+	if world.build.place(wood_spot, &"wood", 0):
+		_check(world.build.remove(wood_spot) == &"wood", "a placed wood block breaks back into wood")
 
 	# Water bucket: pour a block of water, scoop it back up.
 	var pour := Vector3i(gx - 3, world.top_at(gx - 3, gz) + 1, gz)

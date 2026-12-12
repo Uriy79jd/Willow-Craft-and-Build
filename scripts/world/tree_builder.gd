@@ -110,12 +110,6 @@ static func all_kinds() -> Array[String]:
 
 
 static func build(kind: String) -> ArrayMesh:
-	# Trees are made of blocks now, to match the world (see BlockTree).
-	return BlockTree.build(kind)
-
-
-## The older, rounded tree (no longer used for the world's trees).
-static func build_smooth(kind: String) -> ArrayMesh:
 	var b := TreeBuilder.new()
 	var mesh := b._build(species_of(kind), variant_of(kind))
 	_hive_spots[kind] = b._hive_spot
@@ -124,10 +118,6 @@ static func build_smooth(kind: String) -> ArrayMesh:
 
 ## Where on a tree of this kind a beehive hangs (see _hive_spots); [] if none.
 static func hive_spot(kind: String) -> Array:
-	return BlockTree.hive(kind)
-
-
-static func _smooth_hive_spot(kind: String) -> Array:
 	if not _hive_spots.has(kind):
 		Art.tree_mesh(kind)
 	if not _hive_spots.has(kind):
@@ -159,39 +149,8 @@ func _build(species: String, variant: int) -> ArrayMesh:
 	return mesh
 
 
-## A bush: one leaf block, like a little tree with no trunk.
+## A low leafy bush made of the same leaf cards as the trees.
 static func build_bush() -> ArrayMesh:
-	var t := BlockTree.new()
-	t.species = "oak"
-	t.cells[Vector3i.ZERO] = BlockTree.LEAF
-	var mesh := t.mesh(1)
-	return mesh
-
-
-## A boulder: a few stone blocks of different sizes huddled together.
-static func build_rock(_seed := 3) -> ArrayMesh:
-	var s := _Surface.new()
-	var parts := [[Vector3(0, 0.3, 0), 0.6], [Vector3(0.32, 0.2, 0.18), 0.4], [Vector3(-0.28, 0.15, -0.22), 0.3]]
-	for p: Array in parts:
-		var c: Vector3 = p[0]
-		var size: float = p[1]
-		for n: Vector3 in [Vector3.RIGHT, Vector3.LEFT, Vector3.UP, Vector3.DOWN, Vector3.BACK, Vector3.FORWARD]:
-			var up := Vector3.UP if absf(n.y) < 0.5 else Vector3.FORWARD
-			var right := up.cross(n)
-			var first := s.verts.size()
-			var shade := Color(1, 1, 1, 1) * (1.0 if n.y > 0.5 else 0.9)
-			for v: Array in [[-1, 1, Vector2(0, 0)], [1, 1, Vector2(1, 0)], [1, -1, Vector2(1, 1)], [-1, -1, Vector2(0, 1)]]:
-				var pos: Vector3 = c + n * size * 0.5 + right * size * 0.5 * (v[0] as float) + up * size * 0.5 * (v[1] as float)
-				s.add(pos, n, (v[2] as Vector2) * size, shade, 0.0, right)
-			s.quad(first, first + 1, first + 2, first + 3)
-	var mesh := ArrayMesh.new()
-	var m := BlockTree.log_material("rock").duplicate() as StandardMaterial3D
-	s.commit(mesh, m)
-	return mesh
-
-
-## The older bush made of leaf cards (no longer used).
-static func build_smooth_bush() -> ArrayMesh:
 	var b := TreeBuilder.new()
 	b._p = SPECIES["apple_tree"].duplicate()
 	b._p["card"] = 0.85
@@ -201,7 +160,7 @@ static func build_smooth_bush() -> ArrayMesh:
 		var a := k * TAU / 4 + 0.5
 		b._clusters.append([Vector3(cos(a) * 0.35, 0.42 + 0.1 * (k % 2), sin(a) * 0.35), 0.32])
 	b._clusters.append([Vector3(0, 0.65, 0), 0.35])
-	b._dress_clusters()
+	b._dress_clusters(false)
 	var mesh := ArrayMesh.new()
 	# Its own copy of the leaf look, so only bushes lean when walked through.
 	var mat := leaf_material("leaves_apple", Color(0.85, 0.95, 0.85)).duplicate() as ShaderMaterial
@@ -210,8 +169,8 @@ static func build_smooth_bush() -> ArrayMesh:
 	return mesh
 
 
-## The older lumpy boulder (no longer used).
-static func build_smooth_rock(seed := 3) -> ArrayMesh:
+## A lumpy boulder: a sphere pushed in and out by noise, with our rock texture.
+static func build_rock(seed := 3) -> ArrayMesh:
 	var noise := FastNoiseLite.new()
 	noise.seed = seed
 	noise.frequency = 1.4
@@ -459,7 +418,8 @@ func _frond(base: Vector3, dir: Vector3, length: float) -> void:
 
 ## Puts leaf cards around every cluster, facing outwards, with the normals bent
 ## out from the middle of the whole crown.
-func _dress_clusters() -> void:
+## boxy: clumps a little square (trees) or round (bushes).
+func _dress_clusters(boxy := true) -> void:
 	if _clusters.is_empty():
 		return
 	var center := Vector3.ZERO
@@ -476,18 +436,35 @@ func _dress_clusters() -> void:
 		var cc: Vector3 = c[0]
 		var cr: float = c[1]
 		var shade := Color(_rng.randf_range(0.88, 1.0), _rng.randf_range(0.9, 1.0), _rng.randf_range(0.86, 1.0))
-		for k in cards:
-			var offset := _rand_dir() * cr * sqrt(_rng.randf())
-			var p := cc + offset
-			var outward := ((p - center) / extent).normalized()
-			var normal := (outward * 0.7 + _rand_dir() * 0.6).normalized()
+		# Each clump is a chunky, slightly boxy bundle of our leaves: cards
+		# on the six sides of a soft cube, plus a few inside to fill it out.
+		var half := cr * 0.95
+		var spots: Array = []
+		if not boxy:
+			for k in cards:
+				var p := cc + _rand_dir() * cr * sqrt(_rng.randf())
+				spots.append([p, (((p - center) / extent).normalized() * 0.7 + _rand_dir() * 0.6).normalized()])
+		for face: Vector3 in ([] if not boxy else [Vector3.UP, Vector3.DOWN, Vector3.LEFT, Vector3.RIGHT, Vector3.FORWARD, Vector3.BACK]):
+			var u := face.cross(Vector3.FORWARD if absf(face.y) > 0.5 else Vector3.UP).normalized()
+			var w := face.cross(u)
+			for gu: float in [-0.5, 0.5]:
+				for gw: float in [-0.5, 0.5]:
+					var p: Vector3 = cc + face * half * _rng.randf_range(0.82, 1.0) + (u * gu + w * gw) * half * _rng.randf_range(0.8, 1.0)
+					spots.append([p, (face + _rand_dir() * 0.18).normalized()])
+		for k in (cards / 2 if boxy else 0):
+			var p: Vector3 = cc + _rand_dir() * half * 0.5 * sqrt(_rng.randf())
+			spots.append([p, (((p - center) / extent).normalized() * 0.7 + _rand_dir() * 0.6).normalized()])
+		for spot: Array in spots:
+			var p: Vector3 = spot[0]
+			var normal: Vector3 = spot[1]
 			var up := _rand_dir().cross(normal).normalized()
 			var first := _leaves.verts.size()
-			_card(_leaves, p, up, normal, size * _rng.randf_range(0.8, 1.15), center)
+			var card_size := half * _rng.randf_range(1.15, 1.4) if boxy else size * _rng.randf_range(0.8, 1.15)
+			_card(_leaves, p, up, normal, card_size, center)
 			for i in range(first, _leaves.verts.size()):
 				var v: Vector3 = _leaves.verts[i]
 				var e := (v - center) / extent
-				_leaves.normals[i] = (e.normalized() * 0.8 + normal * 0.2).normalized()
+				_leaves.normals[i] = (e.normalized() * (0.45 if boxy else 0.8) + normal * (0.55 if boxy else 0.2)).normalized()
 				var ao := clampf(0.2 + 0.75 * e.length() + 0.3 * e.y, 0.0, 1.0)
 				_leaves.colors[i] = Color(shade.r, shade.g, shade.b, ao)
 
@@ -574,11 +551,12 @@ func _sphere(surface: _Surface, center: Vector3, radius: float, color: Color) ->
 
 ## A tapered tube along `pts`. Bark UVs run along the length so the texture
 ## follows the wood.
-func _tube(pts: PackedVector3Array, radii: PackedFloat32Array, sides: int, v_scale := 1.0) -> void:
-	var first := _bark.verts.size()
+func _tube(pts: PackedVector3Array, radii: PackedFloat32Array, _sides: int, v_scale := 1.0) -> void:
+	# Trunks and branches are a little square, like a tree built from blocks:
+	# four flat sides with their own light, following the branch's bends.
+	var frames: Array = []
 	var normal := Vector3.ZERO
 	var v := 0.0
-	var wraps := clampf(roundf(radii[0] * TAU / 0.45), 1.0, 3.0)
 	for i in pts.size():
 		var dir: Vector3
 		if i == 0:
@@ -588,21 +566,44 @@ func _tube(pts: PackedVector3Array, radii: PackedFloat32Array, sides: int, v_sca
 		else:
 			dir = (pts[i + 1] - pts[i - 1]).normalized()
 		if i == 0:
-			normal = dir.cross(Vector3.RIGHT if absf(dir.x) < 0.9 else Vector3.FORWARD).normalized()
+			# Start square to the world, so trunks line up with the blocks.
+			normal = Vector3.RIGHT - dir * dir.x
+			if normal.length() < 0.1:
+				normal = Vector3.FORWARD - dir * dir.z
+			normal = normal.normalized()
 		else:
 			v += pts[i].distance_to(pts[i - 1]) * 0.55 * v_scale
 			normal = (normal - dir * normal.dot(dir)).normalized()
-		var binormal := dir.cross(normal)
-		for j in sides + 1:
-			var a := TAU * j / sides
-			var n := normal * cos(a) + binormal * sin(a)
-			var tangent := -normal * sin(a) + binormal * cos(a)
-			var ao := clampf(0.55 + pts[i].y * 0.25, 0.55, 1.0)
-			_bark.add(pts[i] + n * radii[i], n, Vector2(wraps * j / sides, v), Color(ao, ao, ao, 1.0), 0.0, tangent, dir)
-	for i in pts.size() - 1:
-		for j in sides:
-			var a := first + i * (sides + 1) + j
-			_bark.quad(a, a + 1, a + sides + 2, a + sides + 1)
+		frames.append([pts[i], dir, normal, dir.cross(normal), radii[i] * 0.95, v])
+	var width := clampf(roundf(radii[0] * 8.0 / 0.45), 1.0, 3.0) * 0.25
+	for f in 4:
+		var first := _bark.verts.size()
+		for fr: Array in frames:
+			var p: Vector3 = fr[0]
+			var n: Vector3 = fr[2]
+			var bn: Vector3 = fr[3]
+			var r: float = fr[4]
+			# Face f points along one of the four sides; its corners sit at
+			# that side's edges.
+			var axis := [n, bn, -n, -bn][f] as Vector3
+			var across := [bn, -n, -bn, n][f] as Vector3
+			var ao := clampf(0.55 + p.y * 0.25, 0.55, 1.0)
+			var shade := Color(ao, ao, ao, 1.0)
+			_bark.add(p + (axis - across) * r, axis, Vector2(0.0, fr[5]), shade, 0.0, across, fr[1])
+			_bark.add(p + (axis + across) * r, axis, Vector2(width, fr[5]), shade, 0.0, across, fr[1])
+		for i in frames.size() - 1:
+			var a := first + i * 2
+			_bark.quad(a, a + 1, a + 3, a + 2)
+	# Close the cut end at the tip so a square branch isn't hollow.
+	var tip: Array = frames[frames.size() - 1]
+	var tp: Vector3 = tip[0]
+	var tn: Vector3 = tip[2]
+	var tb: Vector3 = tip[3]
+	var tr: float = tip[4]
+	var cap := _bark.verts.size()
+	for c: Vector2 in [Vector2(1, 1), Vector2(1, -1), Vector2(-1, -1), Vector2(-1, 1)]:
+		_bark.add(tp + (tn * c.x + tb * c.y) * tr, tip[1], c * 0.1, Color.WHITE, 0.0, tn, tb)
+	_bark.quad(cap, cap + 1, cap + 2, cap + 3)
 
 
 # -------------------------------------------------------------------- helpers

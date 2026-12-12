@@ -443,6 +443,26 @@ TERRAIN = ["grass", "dirt", "sand", "rock"]
 TREES = ["bark", "birch_bark", "foliage"]
 
 
+def log_ends():
+    """The cut ends of tree logs: our end-grain rings inside a band of bark,
+    for the block trees (log_end for most trees, birch_log_end for birch)."""
+    rings = np.asarray(Image.open(os.path.join(OUT, "end_grain.png")).convert("RGB"), float)
+    ring_h = rings.mean(axis=2) / 255.0
+    for name, bark_name in (("log_end", "bark"), ("birch_log_end", "birch_bark")):
+        bark_rgb = np.asarray(Image.open(os.path.join(OUT, bark_name + ".png")).convert("RGB"), float)
+        y, x = np.mgrid[0:SIZE, 0:SIZE]
+        edge = np.minimum(np.minimum(x, SIZE - 1 - x), np.minimum(y, SIZE - 1 - y)) / SIZE
+        # A slightly wobbly bark band about a ninth of the way in.
+        wobble = (value_noise(6, seed=5) - 0.5) * 0.02
+        band = edge < 0.1 + wobble
+        rgb = np.where(band[..., None], bark_rgb, rings)
+        # A thin dark line where the bark meets the wood.
+        rim = np.abs(edge - (0.1 + wobble)) < 0.006
+        rgb[rim] *= 0.6
+        height = np.where(band, 0.7 + value_noise(16, seed=6) * 0.3, ring_h * 0.4)
+        save(name, rgb, height, 4.0)
+
+
 def preview():
     names = BUILDING + list(GLASS) + TERRAIN + list(ORES) + TREES
     cell = 256
@@ -481,11 +501,16 @@ def preview():
 
 
 if __name__ == "__main__":
+    import sys
     os.makedirs(OUT, exist_ok=True)
+    if sys.argv[1:] == ["log_ends"]:
+        log_ends()
+        sys.exit()
     for fn in (planks, bricks, concrete, cobblestone, stone_tiles, roof_tiles, drywall, grass, dirt, sand, rock):
         fn()
     for fn in (bark, birch_bark, foliage):
         fn()
+    log_ends()
     ore_mask()
     for name, (tint, alpha) in GLASS.items():
         glass(name, tint, alpha)

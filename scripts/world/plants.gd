@@ -31,14 +31,14 @@ const NAMES := {
 
 ## How tall each plant stands, in blocks (for aiming at it).
 const HEIGHT := {
-	"short_grass": 0.62, "tall_grass": 1.7,
-	"daisy": 0.6, "buttercup": 0.6, "poppy": 0.6, "cornflower": 0.6,
-	"pink_tulip": 0.62, "orange_tulip": 0.62,
-	"lavender": 0.85, "lupine": 0.9, "foxglove": 0.95, "sunflower": 1.8,
+	"short_grass": 0.45, "tall_grass": 1.3,
+	"daisy": 0.4, "buttercup": 0.38, "poppy": 0.45, "cornflower": 0.45,
+	"pink_tulip": 0.5, "orange_tulip": 0.5,
+	"lavender": 0.8, "lupine": 1.0, "foxglove": 1.25, "sunflower": 1.75,
 }
 
-## Plants drawn two blocks tall.
-const TWO_TALL := ["tall_grass", "sunflower"]
+## Plants whose picture stands taller than a block.
+const TWO_TALL := ["tall_grass", "sunflower", "foxglove", "lupine"]
 
 ## Saplings: one for every kind of tree, with its leaf colour and shape.
 ## Planted in survival they grow into a tree after a few minutes; in creative
@@ -108,6 +108,15 @@ static func mesh(id: String) -> ArrayMesh:
 	if ResourceLoader.exists("res://textures/plant_%s.png" % id):
 		_meshes[id] = _sprite_mesh(id)
 		return _meshes[id]
+	_meshes[id] = model_mesh(id)
+	return _meshes[id]
+
+
+## The plant as our own little 3D model: blades, petals and stems. The game
+## shows it as two crossed pictures baked from this model
+## (tools/bake_plant_sprites.gd), which keeps the cute look and matches the
+## blocky world.
+static func model_mesh(id: String) -> ArrayMesh:
 	var b := _Builder.new()
 	b.rng.seed = hash(id)
 	match id:
@@ -149,15 +158,18 @@ static func mesh(id: String) -> ArrayMesh:
 		_:
 			if sapling_species(id) != "":
 				_sapling(b, sapling_species(id))
-	var m := b.commit(material())
-	_meshes[id] = m
-	return m
+	return b.commit(material())
+
+
+## How tall a plant's picture stands, in blocks.
+static func sprite_height(id: String) -> float:
+	return 1.8 if id in TWO_TALL else 1.0
 
 
 ## Two crossed pictures through the middle of the block, corner to corner,
 ## like Minecraft's grass and flowers.
 static func _sprite_mesh(id: String) -> ArrayMesh:
-	var tall := 1.8 if id in TWO_TALL else 1.0
+	var tall := sprite_height(id)
 	var half := 0.45
 	var verts := PackedVector3Array()
 	var normals := PackedVector3Array()

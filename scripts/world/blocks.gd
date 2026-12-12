@@ -128,6 +128,13 @@ static func surface_material(key: String) -> Material:
 		e.specular_mode = BaseMaterial3D.SPECULAR_SCHLICK_GGX
 		e.metallic_specular = 0.7
 		m = e
+	elif key == "log":
+		# Felled trees drop blocks of wood: bark sides, rings on the ends.
+		var lg := ShaderMaterial.new()
+		lg.shader = preload("res://shaders/log_block.gdshader")
+		lg.set_shader_parameter("bark_tex", load("res://textures/bark.png"))
+		lg.set_shader_parameter("end_tex", load("res://textures/log_end.png"))
+		m = lg
 	elif materials().has(key):
 		var info: Dictionary = materials()[key]
 		m = _glass(info["glass"]) if info.has("glass") else Art.building_material(info["texture"])

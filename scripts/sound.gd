@@ -113,7 +113,7 @@ static func family(item_id: StringName) -> String:
 	var material := String(info.get("material", ""))
 	if material.begins_with("glass"):
 		return "glass"
-	if material == "planks" or item_id in [&"crafting_table", &"countertop", &"drawers", &"door", &"door_open"]:
+	if material in ["planks", "log"] or material.ends_with("_planks") or item_id in [&"crafting_table", &"countertop", &"drawers", &"door", &"door_open"]:
 		return "wood"
 	return "stone"
 

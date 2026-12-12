@@ -151,18 +151,6 @@ func _props() -> StaticBody3D:
 
 
 func _add_trunk_shape(xform: Transform3D, tree_index: int) -> void:
-	var kind: String = trees[tree_index]["kind"]
-	for box: AABB in BlockTree.boxes(kind):
-		var shape := CollisionShape3D.new()
-		var b := BoxShape3D.new()
-		b.size = box.size
-		shape.shape = b
-		shape.transform = Transform3D(xform.basis.orthonormalized(), xform * box.get_center())
-		shape.set_meta(&"tree_index", tree_index)
-		_props().add_child(shape)
-
-
-func _add_smooth_trunk_shape(xform: Transform3D, tree_index: int) -> void:
 	var cylinder := CylinderShape3D.new()
 	cylinder.radius = 0.35 * xform.basis.get_scale().x
 	cylinder.height = 3.2 * xform.basis.get_scale().y

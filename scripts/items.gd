@@ -68,7 +68,8 @@ static func _register() -> void:
 	_add(&"sticks", { "name": "Sticks", "kind": "resource", "tab": "nature" })
 	_add(&"leaves", { "name": "Leaves", "kind": "resource", "tab": "nature" })
 	_add(&"apples", { "name": "Apple", "kind": "resource", "tab": "nature" })
-	_add(&"wood", { "name": "Wood", "kind": "resource", "tab": "nature" })
+	# Wood comes off trees as blocks you can place, like Minecraft's logs.
+	_add(&"wood", { "name": "Wood", "kind": "piece", "piece": "block", "material": "log", "tab": "nature" })
 	_add(&"sand", { "name": "Sand", "kind": "block", "tab": "nature" })
 	_add(&"stone", { "name": "Stone", "kind": "block", "tab": "nature" })
 	_add(&"coal", { "name": "Coal", "kind": "resource", "tab": "nature" })
