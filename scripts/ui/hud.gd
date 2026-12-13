@@ -18,6 +18,7 @@ signal crouch_held(down: bool)
 signal place_changed(down: bool)
 signal view_pressed
 signal menu_changed(open: bool)
+signal respawn_pressed
 
 const CREAM := Color(1.0, 0.96, 0.89, 0.94)
 const INK := Color(0.33, 0.24, 0.17)
@@ -57,6 +58,11 @@ var _tab := "build"
 var _menu: Control
 var _mode_button: Button
 var crafting: CraftingScreen
+## Hearts and little apples above the hotbar (survival only).
+var vitals_bar: VitalsBar
+var _death: Control
+var _death_text: Label
+var _fade: ColorRect
 
 
 func _ready() -> void:
@@ -84,10 +90,19 @@ func _ready() -> void:
 		_crosshair.queue_redraw())
 
 	_build_hotbar()
+	vitals_bar = VitalsBar.new()
+	_layer.add_child(vitals_bar)
 	_build_buttons()
 	_build_toast()
 	_build_inventory()
 	_build_menu()
+	_build_death()
+	_fade = ColorRect.new()
+	_fade.color = Color(0.02, 0.03, 0.08, 0.0)
+	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fade.z_index = 4
+	_root.add_child(_fade)
+	_fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	crafting = CraftingScreen.new()
 	crafting.hud = self
 	_root.add_child(crafting)
@@ -224,7 +239,92 @@ func open_crafting(size: int) -> void:
 
 ## True while a panel covers the world (the game stops taking world input).
 func is_blocking() -> bool:
-	return is_inventory_open() or is_menu_open() or is_crafting_open()
+	return is_inventory_open() or is_menu_open() or is_crafting_open() or is_dead_screen()
+
+
+func is_dead_screen() -> bool:
+	return _death != null and _death.visible
+
+
+## Fades the screen to dark (or back), for falling asleep and waking up.
+func fade(alpha: float, seconds: float) -> Tween:
+	var t := create_tween()
+	t.tween_property(_fade, "color:a", alpha, seconds)
+	return t
+
+
+## Keeps the hearts and apples sitting just above the hotbar.
+func _process(_delta: float) -> void:
+	if vitals_bar == null or _hotbar.get_child_count() == 0:
+		return
+	var bar := _hotbar.get_child(0) as Control
+	vitals_bar.visible = not Game.is_creative() and not is_dead_screen()
+	vitals_bar.size = Vector2(bar.size.x, VitalsBar.HEIGHT)
+	vitals_bar.position = _hotbar.position + bar.position - Vector2(0, VitalsBar.HEIGHT + 4)
+
+
+# ------------------------------------------------------------------- death
+
+func _build_death() -> void:
+	_death = _overlay()
+	_death.color = Color(0.45, 0.08, 0.06, 0.5)
+	_death.z_index = 6
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 16)
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	_centered(_death, box)
+	var title := Label.new()
+	title.text = "You died!"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 64)
+	title.add_theme_color_override("font_color", Color(1, 0.97, 0.92))
+	title.add_theme_color_override("font_outline_color", Color(0.3, 0.08, 0.06, 0.9))
+	title.add_theme_constant_override("outline_size", 12)
+	box.add_child(title)
+	_death_text = Label.new()
+	_death_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_death_text.add_theme_font_size_override("font_size", 24)
+	_death_text.add_theme_color_override("font_color", Color(1, 0.94, 0.88))
+	_death_text.add_theme_color_override("font_outline_color", Color(0.3, 0.08, 0.06, 0.8))
+	_death_text.add_theme_constant_override("outline_size", 6)
+	box.add_child(_death_text)
+	var again := _button("Respawn", respawn)
+	again.focus_mode = Control.FOCUS_ALL
+	again.custom_minimum_size = Vector2(360, 64)
+	box.add_child(again)
+	var quit := _button("Save and quit to title", func() -> void:
+		_death.visible = false
+		save_and_quit.emit())
+	quit.focus_mode = Control.FOCUS_ALL
+	quit.custom_minimum_size = Vector2(360, 64)
+	box.add_child(quit)
+
+
+## Closes the "You died!" screen and brings you back.
+func respawn() -> void:
+	_death.visible = false
+	_drop_focus()
+	menu_changed.emit(is_blocking())
+	respawn_pressed.emit()
+
+
+## Shows the "You died!" screen with what happened.
+func show_death(reason: String) -> void:
+	if is_menu_open():
+		toggle_menu()
+	if is_inventory_open():
+		toggle_inventory()
+	if is_crafting_open():
+		crafting.close()
+	touch.release_all()
+	_place.release()
+	_death_text.text = reason
+	_death.visible = true
+	_death.modulate.a = 0.0
+	create_tween().tween_property(_death, "modulate:a", 1.0, 0.6)
+	menu_changed.emit(true)
+	if Controls.has_controller():
+		(_death.get_child(0).get_child(0).get_child(2) as Control).grab_focus.call_deferred()
 
 
 func is_over_ui(pos: Vector2) -> bool:
@@ -875,3 +975,120 @@ class HoldButton extends Button:
 		_finger = -1
 		set_pressed_no_signal(false)
 		held.emit(false)
+
+
+## Ten hearts on the left and ten little apples on the right, above the
+## hotbar, like Minecraft's health and hunger bars, drawn in Willow's own
+## soft style. Each holds 2 points, so halves show. The hearts flash white
+## when you're hurt and jiggle when you're low; the apples jiggle when you're
+## running out of food.
+class VitalsBar extends Control:
+	const HEIGHT := 30.0
+	const ICON := 25.0
+	const GAP := 1.5
+	var health := 20.0
+	var food := 20
+	var saturation := 5.0
+	var _flash := 0.0
+	var _last_health := 20.0
+	var _clock := 0.0
+	var _jiggle := 0.0
+	var _heart: PackedVector2Array
+	var _apple: PackedVector2Array
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_heart = _make_heart()
+		_apple = _make_apple()
+
+	func set_values(new_health: float, new_food: int, new_saturation: float) -> void:
+		if new_health < _last_health:
+			_flash = 0.5
+		_last_health = new_health
+		health = new_health
+		food = new_food
+		saturation = new_saturation
+		queue_redraw()
+
+	func _process(delta: float) -> void:
+		_flash = maxf(0.0, _flash - delta)
+		_clock += delta
+		_jiggle += delta
+		if _flash > 0.0 or health <= 4.0 or (saturation <= 0.0 and food <= 6):
+			queue_redraw()
+
+	func _draw() -> void:
+		var step := ICON + GAP
+		var y := HEIGHT * 0.5
+		var tick := int(_clock * 20.0)
+		var white := _flash > 0.0 and int(_flash * 10.0) % 2 == 0
+		var seed_shake := RandomNumberGenerator.new()
+		seed_shake.seed = tick
+		for i in 10:
+			var c := Vector2(ICON * 0.5 + i * step, y)
+			if health <= 4.0:
+				c.y += seed_shake.randi_range(-1, 1) * 2.0
+			var fill := clampf(health - i * 2.0, 0.0, 2.0)
+			_draw_icon(_heart, c, fill, Color(0.93, 0.27, 0.33), Color(0.55, 0.1, 0.16), white)
+		for i in 10:
+			var c := Vector2(size.x - ICON * 0.5 - i * step, y)
+			if saturation <= 0.0 and food <= 6 and (tick + i) % 7 == 0:
+				c.y += seed_shake.randi_range(-1, 1) * 2.0
+			var fill := clampf(float(food) - i * 2.0, 0.0, 2.0)
+			_draw_icon(_apple, c, fill, Color(0.95, 0.42, 0.26), Color(0.5, 0.18, 0.1), false, true, true)
+
+	## One icon: a dark outline, a soft empty shape, then the filled part
+	## (whole, or the half that's left; apples empty from the right side, like
+	## Minecraft's bar which drains toward the middle).
+	func _draw_icon(shape: PackedVector2Array, c: Vector2, fill: float, colour: Color, edge: Color,
+			white: bool, apple := false, from_right := false) -> void:
+		var scale := ICON * 0.5
+		var pts := PackedVector2Array()
+		for p in shape:
+			pts.append(c + p * scale)
+		var outline := pts.duplicate()
+		outline.append(pts[0])
+		draw_colored_polygon(pts, Color(0.2, 0.12, 0.1, 0.45))
+		draw_polyline(outline, Color(0.2, 0.1, 0.08, 0.85) if not white else Color(1, 1, 1), 3.0, true)
+		if fill > 0.0:
+			var part := pts
+			if fill < 2.0:
+				var half: PackedVector2Array
+				if from_right:
+					half = PackedVector2Array([c + Vector2(0, -scale * 2), c + Vector2(scale * 2, -scale * 2), c + Vector2(scale * 2, scale * 2), c + Vector2(0, scale * 2)])
+				else:
+					half = PackedVector2Array([c + Vector2(-scale * 2, -scale * 2), c + Vector2(0, -scale * 2), c + Vector2(0, scale * 2), c + Vector2(-scale * 2, scale * 2)])
+				var cut := Geometry2D.intersect_polygons(pts, half)
+				part = cut[0] if not cut.is_empty() else PackedVector2Array()
+			if part.size() >= 3:
+				draw_colored_polygon(part, Color(1, 1, 1) if white else colour)
+				# A soft shine at the top left.
+				if fill >= 2.0:
+					draw_circle(c + Vector2(-scale * 0.38, -scale * 0.3), scale * 0.2, Color(1, 1, 1, 0.55))
+		if apple:
+			# Stem and leaf.
+			draw_line(c + Vector2(0, -scale * 0.55), c + Vector2(scale * 0.12, -scale * 1.0), Color(0.36, 0.22, 0.12), 2.5, true)
+			var leaf := PackedVector2Array()
+			for k in 10:
+				var t := float(k) / 9.0 * TAU
+				leaf.append(c + Vector2(scale * 0.42, -scale * 0.88) + Vector2(cos(t) * scale * 0.3, sin(t) * scale * 0.14).rotated(-0.5))
+			draw_colored_polygon(leaf, Color(0.45, 0.72, 0.36) if fill > 0.0 else Color(0.35, 0.45, 0.3, 0.6))
+
+	static func _make_heart() -> PackedVector2Array:
+		var pts := PackedVector2Array()
+		for k in 40:
+			var t := float(k) / 40.0 * TAU
+			var x := 16.0 * pow(sin(t), 3)
+			var y := -(13.0 * cos(t) - 5.0 * cos(2 * t) - 2.0 * cos(3 * t) - cos(4 * t))
+			pts.append(Vector2(x, y + 2.0) / 17.0)
+		return pts
+
+	static func _make_apple() -> PackedVector2Array:
+		var pts := PackedVector2Array()
+		for k in 40:
+			var t := float(k) / 40.0 * TAU
+			# A round apple, a little wider at the top with a dip for the stem.
+			var r := 0.86 - 0.12 * pow(maxf(0.0, -sin(t)), 8.0)
+			var p := Vector2(cos(t) * r * (1.0 + 0.06 * -sin(t)), sin(t) * r * 0.92 + 0.08)
+			pts.append(p)
+		return pts

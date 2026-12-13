@@ -26,6 +26,8 @@ func _run() -> void:
 	var world: World = main.world
 	var player: Player = main.player
 	var game: Node = get_tree().root.get_node("Game")
+	# No monsters wandering into the other checks (the life checks bring their own).
+	main.monsters.enabled = false
 	_check(player.is_on_floor(), "player stands on the ground (at %s)" % player.global_position)
 	# The character: a boy or girl with six moving parts that walk, blink and swap.
 	var model: CharacterModel = player.model
@@ -516,6 +518,7 @@ func _run() -> void:
 	await _check_beds_saplings_rocks_water(world, player, game)
 	await _check_line_placing_and_steps(main, world, player, game)
 	await _check_feel(main, world, player, game)
+	await _check_life(main, world, player, game)
 
 	print("%d failed" % _fails)
 	get_tree().quit(1 if _fails > 0 else 0)
@@ -602,6 +605,11 @@ func _check_beds_saplings_rocks_water(world: World, player: Player, game: Node) 
 
 	# Water bucket: pour a block of water, scoop it back up.
 	var pour := Vector3i(gx - 3, world.top_at(gx - 3, gz) + 1, gz)
+	for dx in 8:
+		var c := Vector3i(gx - 3 - dx, world.top_at(gx - 3 - dx, gz) + 1, gz)
+		if world.water_at(c) == 0 and world.water_at(c + Vector3i.DOWN) == 0 and not world.build.has_piece(c):
+			pour = c
+			break
 	_check(world.pour_water(pour) and world.water_at(pour) == TerrainGenerator.WATER_SOURCE, "a water bucket pours water")
 	_check(world.take_water(pour) and world.water_at(pour) == 0, "a bucket scoops water up")
 	game.set_mode(Game.Mode.SURVIVAL)
@@ -856,3 +864,217 @@ func _check_feel(main: Node, world: World, player: Player, game: Node) -> void:
 	while held.is_swinging() and Time.get_ticks_msec() - t0 < 1000:
 		await get_tree().process_frame
 	_check(Time.get_ticks_msec() - t0 < 400, "a swing is over in about 6 ticks")
+
+
+## Waits a stretch of game time (physics ticks), however slow the machine.
+func _wait(seconds: float) -> void:
+	for i in int(seconds * Engine.physics_ticks_per_second):
+		await get_tree().physics_frame
+
+
+func _check_life(main: Node, world: World, player: Player, game: Node) -> void:
+	var day: DayCycle = main.day_cycle
+	var vitals: Vitals = main.vitals
+	var monsters: Monsters = main.monsters
+	monsters.enabled = false
+	monsters.clear()
+	game.set_mode(Game.Mode.SURVIVAL)
+	player.flying = false
+	var feet: Vector3i = world.cell_of(player.global_position)
+	var home := Vector3i(feet.x + 3, world.top_at(feet.x + 3, feet.z + 3) + 1, feet.z + 3)
+	player.global_position = Vector3(home) + Vector3(-1.5, 0.3, 0.5)
+	for i in 20:
+		await get_tree().physics_frame
+
+	# Day and night.
+	day.set_time(6000.0)
+	var sun: DirectionalLight3D = main.get_node("Sun")
+	var noon_light := sun.light_energy
+	var noon_sky := (main.get_node("Environment") as WorldEnvironment).environment.ambient_light_energy
+	_check(day.daylight() > 0.95 and noon_light > 1.0, "noon is bright, with the sun up (%.2f)" % noon_light)
+	_check(not day.can_sleep(), "you can't sleep at noon")
+	day.set_time(18000.0)
+	_check(day.daylight() < 0.05 and sun.light_energy < 0.4, "midnight is dark, lit only by the moon (%.2f)" % sun.light_energy)
+	_check((main.get_node("Environment") as WorldEnvironment).environment.ambient_light_energy < noon_sky, "the world is darker at night")
+	_check(day.can_sleep(), "you can sleep at midnight")
+	var t := day.time
+	day.paused = false
+	await _wait(1.0)
+	_check(day.time - t > 15.0 and day.time - t < 25.0, "time passes at 20 ticks a second (%.1f in a second)" % (day.time - t))
+
+	# A bed: tap it at night to sleep and wake at sunrise; it's your new home.
+	world.build.place(home, &"bed", 0)
+	world.build.flush()
+	player.global_position = Vector3(home) + Vector3(-1.5, 0.3, 0.5)
+	player.velocity = Vector3.ZERO
+	await get_tree().physics_frame
+	print("bed test: player at ", player.global_position, " bed at ", home, " item ", world.build.item_at(home), " time ", day.time)
+	main._use_bed(home)
+	_check(main._sleeping and player.frozen, "using a bed at night lies you down to sleep")
+	await _wait(4.5)
+	_check(not main._sleeping and day.time < 1500.0, "you wake up at sunrise (time %.0f)" % day.time)
+	_check(main.bed_spawn == home, "the bed becomes your respawn point")
+	_check(not player.frozen, "you can move again after waking")
+	day.set_time(18000.0)
+	var zombie := Monster.new()
+	zombie.setup("zombie", world, player, vitals, day)
+	monsters.add_child(zombie)
+	zombie.global_position = Vector3(home) + Vector3(3.5, 0.5, 0.5)
+	player.global_position = Vector3(home) + Vector3(-1.5, 0.3, 0.5)
+	await get_tree().physics_frame
+	main._use_bed(home)
+	_check(not main._sleeping, "you can't sleep with a monster close by")
+	if is_instance_valid(zombie):
+		zombie.queue_free()
+	await get_tree().physics_frame
+
+	# Falling hurts 1 for every block past 3.
+	vitals.reset()
+	player.global_position = Vector3(home) + Vector3(-1.5, 9.0, 0.5)
+	player.velocity = Vector3.ZERO
+	await get_tree().physics_frame
+	var start_y := player.global_position.y
+	var landed := false
+	for i in 400:
+		await get_tree().physics_frame
+		if player.is_on_floor() and i > 10:
+			landed = true
+			break
+	await get_tree().physics_frame
+	var expected := ceilf(start_y - player.global_position.y - 3.0)
+	_check(landed and absf((20.0 - vitals.health) - expected) <= 1.0, "a fall hurts 1 for every block past 3 (fell %.1f, lost %.1f)" % [start_y - player.global_position.y, 20.0 - vitals.health])
+	await _wait(0.6)
+	var lost := 20.0 - vitals.health
+	vitals.damage(1.0)
+	_check(vitals.health == 20.0 - lost - 1.0, "a hit after the safe moment hurts")
+	vitals.damage(0.5)
+	_check(vitals.health == 20.0 - lost - 1.0, "a weaker hit during the safe moment does nothing")
+
+	# Eating: hold Use with an apple; 1.6 s later it's gone and you're fuller.
+	vitals.reset()
+	vitals.food = 10
+	vitals.saturation = 0.0
+	game.add_item(&"apples", 2)
+	game.set_slot(0, &"apples")
+	game.select_slot(0)
+	main._place_button = true
+	await _wait(0.8)
+	_check(main.camera.held.eating, "holding Place with food in hand eats it")
+	_check(vitals.food == 10, "it isn't eaten until it's finished")
+	await _wait(1.2)
+	main._place_button = false
+	await get_tree().physics_frame
+	_check(vitals.food == 14 and game.count(&"apples") == 1, "an apple fills 4 hunger (food %d, apples left %d)" % [vitals.food, game.count(&"apples")])
+	vitals.food = 20
+	main._place_button = true
+	await _wait(0.4)
+	main._place_button = false
+	_check(game.count(&"apples") == 1, "you can't eat when you're full")
+
+	# Healing and starving.
+	vitals.reset()
+	vitals.health = 10.0
+	vitals.saturation = 5.0
+	await _wait(1.0)
+	_check(vitals.health > 10.5, "full and fed, you heal quickly (%.1f)" % vitals.health)
+	vitals.health = 5.0
+	vitals.food = 0
+	vitals.saturation = 0.0
+	await _wait(4.4)
+	_check(vitals.health == 4.0, "starving takes a point every 4 seconds (%.1f)" % vitals.health)
+	vitals.health = 2.0
+	await _wait(8.5)
+	_check(vitals.health == 1.0, "starving stops at half a heart (%.1f)" % vitals.health)
+	vitals.reset()
+	_check(main.hud.vitals_bar.visible, "hearts and apples show in survival")
+
+	# A zombie walks up and hits you; hit it back and it drops rotten flesh.
+	zombie = Monster.new()
+	zombie.setup("zombie", world, player, vitals, day)
+	monsters.add_child(zombie)
+	zombie.global_position = player.global_position + Vector3(4.0, 0.5, 0.0)
+	await _wait(4.0)
+	_check(vitals.health < 20.0, "a zombie comes and hurts you (health %.1f)" % vitals.health)
+	vitals.reset()
+	var hits := 0
+	while is_instance_valid(zombie) and zombie.state != "dead" and hits < 40:
+		if zombie.can_hurt():
+			zombie.hurt(1.0, player.global_position)
+			hits += 1
+		await get_tree().physics_frame
+	_check(hits == 20, "a zombie takes 20 hits by hand (%d)" % hits)
+	await _wait(1.2)
+
+	# A skeleton shoots arrows from a distance.
+	vitals.reset()
+	var skeleton := Monster.new()
+	skeleton.setup("skeleton", world, player, vitals, day)
+	monsters.add_child(skeleton)
+	day.set_time(18000.0)
+	var pc: Vector3i = world.cell_of(player.global_position)
+	for d in [Vector2i(8, 0), Vector2i(-8, 0), Vector2i(0, 8), Vector2i(0, -8), Vector2i(6, 6), Vector2i(-6, -6)]:
+		var sx: int = pc.x + d.x
+		var sz: int = pc.z + d.y
+		skeleton.global_position = Vector3(sx + 0.5, world.top_at(sx, sz) + 1.05, sz + 0.5)
+		await get_tree().physics_frame
+		if skeleton._can_see():
+			break
+	print("skeleton test: at ", skeleton.global_position, " player ", player.global_position, " sees ", skeleton._can_see())
+	var arrows := 0
+	for i in 6 * Engine.physics_ticks_per_second:
+		await get_tree().physics_frame
+		for c in world.get_parent().get_children() + monsters.get_children():
+			if c is Arrow:
+				arrows = maxi(arrows, 1)
+	_check(arrows > 0, "a skeleton shoots arrows")
+	_check(vitals.health < 20.0, "skeleton arrows hurt (health %.1f)" % vitals.health)
+	skeleton.queue_free()
+
+	# In daylight, out in the open, monsters catch fire.
+	day.set_time(6000.0)
+	vitals.reset()
+	var sunny := Monster.new()
+	sunny.setup("zombie", world, player, vitals, day)
+	monsters.add_child(sunny)
+	sunny.global_position = player.global_position + Vector3(0.0, 0.3, 0.0)
+	await _wait(1.5)
+	_check(sunny.burning > 0.0 or not sunny._sky_above(), "monsters burn in the sun (sky above: %s)" % sunny._sky_above())
+	sunny.queue_free()
+
+	# Death: you drop what you carry and come back at your bed.
+	game.add_item(&"stone", 5)
+	vitals.damage(40.0, null, "was slain by a zombie")
+	await get_tree().physics_frame
+	_check(vitals.dead and main.hud.is_dead_screen(), "running out of health shows the \"You died!\" screen")
+	_check(game.count(&"stone") == 0 and game.count(&"apples") == 0, "dying drops everything you carry")
+	await _wait(1.5)
+	_check(game.count(&"stone") == 0, "you can't pick things back up while dead")
+	main.hud.respawn()
+	await get_tree().physics_frame
+	_check(not vitals.dead and vitals.health == 20.0, "respawning brings you back at full health")
+	var dist := player.global_position.distance_to(Vector3(home) + Vector3(0.5, 0, 0.5))
+	_check(dist < 4.0, "you respawn beside your bed (%.1f away)" % dist)
+	# Creative: nothing hurts.
+	game.set_mode(Game.Mode.CREATIVE)
+	_check(not vitals.damage(5.0), "nothing hurts you in creative")
+	await get_tree().process_frame
+	_check(not main.hud.vitals_bar.visible, "hearts and apples hide in creative")
+
+	# Night spawning: monsters come out in the dark.
+	game.set_mode(Game.Mode.SURVIVAL)
+	day.set_time(18000.0)
+	monsters.clear()
+	await get_tree().physics_frame
+	for i in 300:
+		monsters._try_spawn()
+		if monsters.count() > 0:
+			break
+	_check(monsters.count() > 0, "zombies and skeletons come out at night (%d)" % monsters.count())
+	var near := false
+	for m in monsters.all():
+		near = near or m.global_position.distance_to(player.global_position) < Monsters.MIN_DIST - 0.5
+	_check(not near, "monsters never appear right next to you")
+	monsters.clear()
+	day.set_time(1000.0)
+	world.build.remove(home)
+	game.set_mode(Game.Mode.CREATIVE)

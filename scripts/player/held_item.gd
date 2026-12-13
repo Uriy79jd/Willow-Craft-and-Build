@@ -24,6 +24,10 @@ var _shown: StringName = &"none"
 var _swing := -1.0     # 0..1 through a swing, < 0 when not swinging
 var _height := 1.0     # 1 = resting, 0 = dipped all the way (just placed)
 var _bob := 0.0
+## True while you're eating what's in your hand.
+var eating := false
+var _eat_amount := 0.0
+var _eat_clock := 0.0
 
 
 func _ready() -> void:
@@ -135,6 +139,17 @@ func _process(delta: float) -> void:
 	var g := sin(sqrt(p) * PI)
 	var jab := Vector3(-0.4 * g, 0.2 * sin(sqrt(p) * TAU), -0.2 * sin(p * PI)) * 0.5
 	var dip := Vector3(0.0, -DIP_DEPTH * (1.0 - _height), 0.0)
+	# Eating: the food comes up to your mouth and bobs as you chew, like
+	# Minecraft (a bob every 4 ticks).
+	_eat_amount = move_toward(_eat_amount, 1.0 if eating and not empty else 0.0, delta * 8.0)
+	if _eat_amount > 0.0:
+		_eat_clock += delta
+		var chew := absf(cos(_eat_clock * 20.0 / 4.0 * PI)) * 0.05
+		var mouth := Vector3(0.05, -0.2 + chew, -0.42)
+		position = (REST + sway + dip).lerp(mouth, _eat_amount)
+		rotation = Vector3(deg_to_rad(10.0), deg_to_rad(-25.0), deg_to_rad(-15.0)) * _eat_amount
+		return
+	_eat_clock = 0.0
 	if empty:
 		position = ARM_REST + sway + jab + dip
 		rotation = ARM_TURN + Vector3(deg_to_rad(-30.0) * g, deg_to_rad(-25.0) * f, deg_to_rad(25.0) * g)

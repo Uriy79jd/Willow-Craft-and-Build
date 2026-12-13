@@ -7,6 +7,8 @@ const COLLECT_RANGE := 0.7
 const LIFETIME := 180.0
 
 var item: StringName
+## How many of the item this one drop holds (a whole stack, when you die).
+var count := 1
 ## Seconds before it floats to the player (longer for items you drop yourself).
 var magnet_delay := 0.7
 var _world: Node
@@ -57,13 +59,13 @@ func _process(delta: float) -> void:
 	if player != null:
 		to_player = player.global_position + Vector3.UP * 0.6 - global_position
 
-	if _age > magnet_delay and player != null and to_player.length() < MAGNET_RANGE:
+	if _age > magnet_delay and player != null and to_player.length() < MAGNET_RANGE and not Game.player_dead:
 		var pull := clampf(1.0 - to_player.length() / MAGNET_RANGE, 0.2, 1.0)
 		_velocity = _velocity.lerp(to_player.normalized() * (4.0 + 8.0 * pull), clampf(delta * 6.0, 0.0, 1.0))
 		_resting = false
 		global_position += _velocity * delta
 		if to_player.length() < COLLECT_RANGE:
-			Game.add_item(item, 1)
+			Game.add_item(item, count)
 			Sound.play(&"pickup", global_position, 0.0, 0.12)
 			queue_free()
 			return

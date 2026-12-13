@@ -938,9 +938,10 @@ func drop_items(drops: Dictionary, origin: Vector3, toward: Vector3, spread: flo
 			spawn_pickup(item, origin + offset, vel)
 
 
-func spawn_pickup(item: StringName, at: Vector3, velocity: Vector3) -> Node3D:
+func spawn_pickup(item: StringName, at: Vector3, velocity: Vector3, amount := 1) -> Node3D:
 	var p := PICKUP.new()
 	p.setup(item, self, velocity)
+	p.count = amount
 	add_child(p)
 	p.global_position = at
 	return p

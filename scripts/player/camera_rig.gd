@@ -102,11 +102,40 @@ func _process(delta: float) -> void:
 		query.exclude = [target.get_rid()]
 		var hit := get_world_3d().direct_space_state.intersect_ray(query)
 		pos = want if hit.is_empty() else (hit["position"] as Vector3).lerp(eye, 0.15)
+	# Hurt: the view tips for a moment (Minecraft's hurt camera, 10 ticks).
+	# Dead: it rolls over onto its side and stays there.
+	_hurt_left = maxf(0.0, _hurt_left - delta)
+	var roll := 0.0
+	if _hurt_left > 0.0:
+		var f := _hurt_left / HURT_TIME
+		roll = -sin(f * f * f * f * PI) * deg_to_rad(14.0) * _hurt_side
+	_dead_roll = move_toward(_dead_roll, deg_to_rad(40.0) if dead else 0.0, delta * (deg_to_rad(40.0) / 0.5 if dead else 100.0))
+	roll += _dead_roll
+	if roll != 0.0:
+		look_basis = look_basis * Basis(Vector3.BACK, roll)
 	global_transform = Transform3D(look_basis, pos)
 	_update_fov(delta)
 	target.face_yaw = yaw
 	target.face_pitch = pitch
 	target.first_person = view == View.FIRST
+
+
+const HURT_TIME := 0.5
+var _hurt_left := 0.0
+var _hurt_side := 1.0
+var _dead_roll := 0.0
+## True while you're dead (the view lies on its side).
+var dead := false
+
+
+## A hit: the view tips away from where it came from, then back.
+func hurt_tilt(from: Variant = null) -> void:
+	_hurt_left = HURT_TIME
+	_hurt_side = 1.0
+	if from is Vector3 and target != null:
+		var to := (from as Vector3) - target.global_position
+		var right := Basis.from_euler(Vector3(0, yaw, 0)) * Vector3.RIGHT
+		_hurt_side = -1.0 if to.dot(right) > 0.0 else 1.0
 
 
 func _update_fov(delta: float) -> void:

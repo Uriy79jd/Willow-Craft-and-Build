@@ -42,6 +42,22 @@ var _last_jump := -10.0
 var _touch_move := Vector2.ZERO
 
 
+## Day and night, health and hunger, and the night's monsters.
+var day_cycle: DayCycle
+var vitals: Vitals
+var monsters: Monsters
+## The bed you last slept in or tapped (its foot cell), or null for the
+## world's own spawn.
+var bed_spawn: Variant = null
+var world_spawn := Vector3.ZERO
+var _sleeping := false
+## Seconds into eating (< 0 when not eating), and what's being eaten.
+var _eat_time := -1.0
+var _eat_item: StringName = &""
+var _eat_sounds := 0
+
+const EAT_TIME := 1.6 # 32 ticks, like Minecraft
+
 const AUTOSAVE_EVERY := 45.0
 var _autosave_timer := 0.0
 
@@ -49,6 +65,7 @@ var _autosave_timer := 0.0
 func _ready() -> void:
 	_pick_sky()
 	var spawn := world.generator.find_spawn()
+	world_spawn = spawn
 	var saved: Dictionary = Saves.pending
 	Saves.pending = {}
 	if not saved.is_empty():
@@ -67,6 +84,7 @@ func _ready() -> void:
 	Saves.settings_changed.connect(_apply_render_distance)
 	camera.target = player
 	camera.world = world
+	_setup_life(saved)
 	_outline = _make_outline()
 	add_child(_outline)
 	_crack = _make_crack()
@@ -115,6 +133,9 @@ func save_world() -> void:
 	state["player"] = player.global_position
 	state["yaw"] = camera.yaw
 	state["flying"] = player.flying
+	state["time"] = day_cycle.save_state()
+	state["vitals"] = vitals.save_state()
+	state["bed"] = bed_spawn
 	Saves.save_current(state)
 
 
@@ -133,7 +154,7 @@ func _notification(what: int) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if hud.is_blocking():
+	if hud.is_blocking() or _sleeping or vitals.dead:
 		return
 	if event.is_action_pressed("hotbar_next"):
 		Game.select_slot(posmod(Game.selected_slot + 1, Game.HOTBAR_SIZE))
@@ -171,11 +192,24 @@ func _process(delta: float) -> void:
 	if _autosave_timer >= AUTOSAVE_EVERY:
 		_autosave_timer = 0.0
 		save_world()
-	if hud.is_blocking():
+	if hud.is_blocking() or _sleeping or vitals.dead:
 		_outline.visible = false
 		_crack.visible = false
 		_use_timer = 0.0
+		_stop_eating()
 		return
+	# Holding Use (or the Place button, or a finger on the screen) with food
+	# in hand and room in your tummy eats it, like Minecraft.
+	var eat_down: bool = Input.is_action_pressed("use") or _place_button or _hold.get("source") == "touch"
+	if eat_down and _can_eat_held():
+		if _hold.get("source") == "touch":
+			_crack.visible = false
+			hud.touch.hold_progress = -1.0
+		_eat(delta)
+		_use_was_down = Input.is_action_pressed("use") or _place_button
+		_update_outline()
+		return
+	_stop_eating()
 	# Controller (or the Place button on the phone): one press places once;
 	# keep holding to keep placing every 4 ticks wherever you aim (see
 	# _held_place). Hold RT to keep breaking.
@@ -297,6 +331,11 @@ func _use(hit: Dictionary, repeat := false) -> void:
 	# Using a crafting table opens the big 3x3 crafting grid.
 	if kind == "build":
 		var cell := world.build.cell_from_hit(hit["position"], hit["normal"])
+		# A bed: sleep through the night and wake up there next time.
+		if Blocks.pairs_up(world.build.item_at(cell)) and not player.crouching:
+			if not repeat:
+				_use_bed(world.build.base_of(cell))
+			return
 		if repeat and not player.crouching and (world.build.item_at(cell) == &"crafting_table" or world.build.toggle_partner(cell) != ""):
 			return
 		if world.build.item_at(cell) == &"crafting_table" and not player.crouching:
@@ -321,8 +360,7 @@ func _use(hit: Dictionary, repeat := false) -> void:
 		"":
 			pass
 		_:
-			if item == &"apples":
-				hud.show_toast("Crunchy! Apples will fill you up once hunger arrives.")
+			pass
 
 
 ## Buckets, like Minecraft's: an empty one scoops up the still water you
@@ -561,6 +599,7 @@ func _touches_player(cell: Vector3i, height: int) -> bool:
 ## survival and creative alike.
 func _attack(target: Object) -> void:
 	player.punch()
+	vitals.exhaust(Vitals.EXHAUST_ATTACK)
 	if target == null or not is_instance_valid(target):
 		return
 	target.hurt(Game.attack_damage(), player.global_position)
@@ -692,6 +731,7 @@ func _cant_mine_text(material: StringName) -> String:
 
 func _break(hit: Dictionary, kind: String, material: StringName) -> void:
 	player.punch()
+	vitals.exhaust(Vitals.EXHAUST_BREAK)
 	match kind:
 		"plant":
 			var cell: Vector3i = hit["plant"]
@@ -1025,6 +1065,8 @@ func _update_underwater() -> void:
 			env.fog_mode = Environment.FOG_MODE_DEPTH
 			env.fog_density = 1.0
 			env.fog_sky_affect = _air_fog_sky
+			if day_cycle != null:
+				day_cycle.apply(true)
 	if _water_tint == null:
 		var layer := CanvasLayer.new()
 		layer.layer = 0
@@ -1086,3 +1128,202 @@ func _held_place(hit: Dictionary) -> void:
 func _tap_place(hit: Dictionary) -> void:
 	_line = {}
 	_use(hit)
+
+
+# ------------------------------------------------------- day, health, hunger
+
+func _setup_life(saved: Dictionary) -> void:
+	day_cycle = DayCycle.new()
+	day_cycle.name = "DayCycle"
+	day_cycle.underwater = func() -> bool: return _underwater
+	add_child(day_cycle)
+	var env_node := get_node_or_null("Environment") as WorldEnvironment
+	day_cycle.setup(get_node_or_null("Sun") as DirectionalLight3D, env_node.environment if env_node != null else null)
+	if saved.get("time") is Dictionary:
+		day_cycle.restore_state(saved["time"])
+
+	vitals = Vitals.new()
+	vitals.name = "Vitals"
+	add_child(vitals)
+	vitals.setup(player)
+	if saved.get("vitals") is Dictionary:
+		vitals.restore_state(saved["vitals"])
+	vitals.changed.connect(_show_vitals)
+	vitals.hurt.connect(func(_amount: float) -> void:
+		Sound.play(&"player_hurt", player.global_position + Vector3.UP * 1.5, 0.0, 0.08)
+		camera.hurt_tilt(vitals.last_from))
+	vitals.died.connect(_on_died)
+	_show_vitals()
+
+	if saved.get("bed") is Vector3i:
+		bed_spawn = saved["bed"]
+
+	monsters = Monsters.new()
+	monsters.name = "Monsters"
+	monsters.world = world
+	monsters.player = player
+	monsters.vitals = vitals
+	monsters.day = day_cycle
+	add_child(monsters)
+	hud.respawn_pressed.connect(_respawn)
+	Game.player_dead = false
+
+
+func _show_vitals() -> void:
+	hud.vitals_bar.set_values(vitals.health, vitals.food, vitals.saturation)
+
+
+## The food in your hand, if you could eat it now.
+func _can_eat_held() -> bool:
+	var info := Game.held_info()
+	if not info.has("food"):
+		return false
+	if _eat_time >= 0.0 and _eat_item == Game.held():
+		return not Game.is_creative() and not vitals.dead
+	return vitals.can_eat() and Game.count(Game.held()) > 0
+
+
+func _eat(delta: float) -> void:
+	var item := Game.held()
+	if _eat_time < 0.0 or _eat_item != item:
+		_eat_time = 0.0
+		_eat_item = item
+		_eat_sounds = 0
+	_eat_time += delta
+	camera.held.eating = true
+	player.sprinting = false
+	# A munch every 4 ticks once the food is up at your mouth, with crumbs.
+	var munches := int((_eat_time - 0.35) / 0.2)
+	if _eat_time > 0.35 and munches >= _eat_sounds:
+		_eat_sounds = munches + 1
+		var mouth := camera.global_position + (-camera.global_basis.z) * 0.45 + Vector3.DOWN * 0.18
+		Sound.play(&"eat", mouth, -2.0, 0.12)
+		Debris.burst(world, mouth, item, 4)
+	if _eat_time >= EAT_TIME:
+		var food: Array = Game.held_info()["food"]
+		vitals.eat(int(food[0]), float(food[1]))
+		Game.add_item(item, -1)
+		Sound.play(&"burp", player.global_position + Vector3.UP * 1.6, -3.0, 0.08)
+		# Keep holding to start the next one.
+		_eat_time = -1.0
+		camera.held.eating = false
+
+
+func _stop_eating() -> void:
+	if _eat_time >= 0.0 or camera.held.eating:
+		_eat_time = -1.0
+		camera.held.eating = false
+
+
+# --------------------------------------------------------------------- beds
+
+## Using a bed, Minecraft's way: it always becomes your respawn point; at
+## night (and with no monsters close by) you lie down, the screen fades,
+## and you wake up at sunrise.
+func _use_bed(foot: Vector3i) -> void:
+	var middle := Vector3(foot) + Vector3(0.5, 0.5, 0.5)
+	var to := middle - player.global_position
+	if Vector2(to.x, to.z).length() > 3.5 or absf(to.y) > 3.0:
+		hud.show_toast("You may not rest now; the bed is too far away")
+		return
+	var newly_set: bool = bed_spawn != foot
+	bed_spawn = foot
+	if not day_cycle.can_sleep():
+		hud.show_toast(("Respawn point set. " if newly_set else "") + "You can only sleep at night")
+		return
+	if newly_set:
+		hud.show_toast("Respawn point set")
+	if not Game.is_creative() and monsters.any_near(middle):
+		hud.show_toast("You may not rest now; there are monsters nearby")
+		return
+	_sleep(foot)
+
+
+func _sleep(foot: Vector3i) -> void:
+	_sleeping = true
+	_end_hold()
+	_stop_eating()
+	player.frozen = true
+	player.velocity = Vector3.ZERO
+	player.flying = false
+	var lie := Vector3(foot) + Vector3(0.5, 0.56, 0.5)
+	player.global_position = lie
+	Sound.play(&"sleep", lie + Vector3.UP, -2.0, 0.0)
+	var fade := hud.fade(0.97, 2.4)
+	fade.tween_interval(1.4)
+	fade.tween_callback(func() -> void:
+		day_cycle.set_time(0.0)
+		var up: Variant = _bed_stand_spot(foot)
+		player.global_position = up if up != null else lie + Vector3.UP * 0.6
+		player.velocity = Vector3.ZERO
+		player.frozen = false
+		_sleeping = false
+		hud.fade(0.0, 1.2)
+		save_world())
+
+
+## Somewhere to stand beside a bed (or on it), with room for you and ground
+## under your feet; null if it's boxed in.
+func _bed_stand_spot(foot: Vector3i) -> Variant:
+	var spots: Array[Vector3i] = []
+	for dz in [-1, 0, 1, 2, -2]:
+		for dx in [-1, 1, 0, -2, 2]:
+			for dy in [0, 1, -1]:
+				spots.append(foot + Vector3i(dx, dy, dz))
+	for c in spots:
+		if world.build.has_piece(c) or world.is_solid_cell(c):
+			continue
+		if world.build.has_piece(c + Vector3i.UP) or world.is_solid_cell(c + Vector3i.UP):
+			continue
+		var below := c + Vector3i.DOWN
+		if world.is_solid_cell(below) or (world.build.has_piece(below) and not Blocks.pairs_up(world.build.item_at(below))):
+			return Vector3(c) + Vector3(0.5, 0.02, 0.5)
+	return null
+
+
+# -------------------------------------------------------------------- death
+
+func _on_died() -> void:
+	Game.player_dead = true
+	_end_hold()
+	_stop_eating()
+	_place_button = false
+	player.frozen = true
+	player.sprinting = false
+	camera.dead = true
+	# Like Minecraft: everything you carried spills out where you fell.
+	if not Game.is_creative():
+		var at := player.global_position + Vector3.UP * 0.8
+		for item: StringName in Game.inventory.keys():
+			var n: int = Game.inventory[item]
+			if n <= 0:
+				continue
+			world.spawn_pickup(item, at, Vector3(randf_range(-2.0, 2.0), randf_range(2.0, 4.0), randf_range(-2.0, 2.0)), n)
+		Game.inventory.clear()
+		for i in Game.HOTBAR_SIZE:
+			Game.hotbar[i] = &""
+		Game.hotbar_changed.emit()
+		Game.inventory_changed.emit()
+	var name_text := "You"
+	var cause := vitals.last_cause if vitals.last_cause != "" else "died"
+	hud.show_death("%s %s." % [name_text, cause.replace("was ", "were ")])
+
+
+func _respawn() -> void:
+	var at: Variant = null
+	if bed_spawn != null:
+		if Blocks.pairs_up(world.build.item_at(bed_spawn)):
+			at = _bed_stand_spot(bed_spawn)
+		if at == null:
+			bed_spawn = null
+			hud.show_toast("Your home bed was missing or blocked")
+	if at == null:
+		at = world_spawn + Vector3.UP * 0.1
+	world.generate_now(at, 1)
+	player.global_position = at
+	player.velocity = Vector3.ZERO
+	player.frozen = false
+	camera.dead = false
+	vitals.reset()
+	Game.player_dead = false
+	save_world()

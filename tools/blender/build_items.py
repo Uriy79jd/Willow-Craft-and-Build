@@ -444,6 +444,42 @@ def raw_mutton(m):
     meat_slab(m, "meat:#c4504a", "meat:#f4e2d2", 27, bone=True, size=0.17)
 
 
+def rotten_flesh(m):
+    # A greyish-green, wrinkled scrap: our own take, lumpy and a bit sorry.
+    lump(m, "meat:#8a8f5a", (0, 0.07, 0), 0.2, seed=61, rough=0.3, squash=(1.3, 0.42, 0.9), subdiv=3)
+    lump(m, "meat:#a36a5a", (0.06, 0.11, 0.03), 0.09, seed=62, rough=0.25, squash=(1.2, 0.5, 1.0), subdiv=2)
+    lump(m, "meat:#6f7a48", (-0.09, 0.1, -0.04), 0.07, seed=63, rough=0.25, subdiv=2)
+    for i in range(3):
+        m.box("meat:#5d6640", (0.07, 0.006, 0.012), (-0.06 + i * 0.05, 0.15, 0.04 - i * 0.03), 0.003)
+
+
+def bone(m):
+    # A rounded ivory bone with knobbly ends.
+    m.rod("bone", (-0.17, 0.08, 0), (0.17, 0.08, 0), 0.032, 12)
+    for x in (-0.19, 0.19):
+        for dz in (-0.03, 0.03):
+            lump(m, "bone", (x, 0.08, dz), 0.042, seed=70 + int(x * 100) + int(dz * 100), rough=0.05, subdiv=2)
+
+
+def arrow(m):
+    # A straight wooden shaft, a small grey stone tip and three cream feathers,
+    # lying corner to corner like Minecraft's item (tip up and to the right).
+    a = Vector((-0.27, 0.03, 0.0))
+    b = Vector((0.2, 0.5, 0.0))
+    d = (b - a).normalized()
+    m.rod(HANDLE, tuple(a), tuple(b), 0.017, 8)
+    tip = b + d * 0.11
+    m.lathe("rock", tuple(b - d * 0.01), tuple(tip), [(0, 0), (0.042, 0), (0.0, 0.12)], 4)
+    side = Vector((-d.y, d.x, 0.0))
+    for k in range(3):
+        at = a + d * (0.05 + k * 0.0)
+        for s in (-1, 1):
+            c = a + d * 0.1 + side * s * 0.03
+            ob = m.box("paint:#efe6d2" if s < 0 else "paint:#d9cfba", (0.11, 0.035, 0.006), tuple(c), 0.002)
+            ob.rotation_euler = (0, 0, math.atan2(d.y, d.x))
+        break
+
+
 def leather(m):
     # A soft folded hide, a little wavy at the edges, with a stitched tag.
     lump(m, "hide:#9a6038", (0, 0.06, 0), 0.24, seed=31, rough=0.16, squash=(1.3, 0.18, 1.0), subdiv=3)
@@ -503,7 +539,8 @@ ITEMS = {f.__name__: f for f in (
     bucket, water_bucket,
     wood_pickaxe, stone_pickaxe, iron_pickaxe, stick_axe, sturdy_axe,
     sticks, leaves, apples, wood, stone, coal, copper_ore, iron_ore, gold_ore, sand, soil,
-    wood_sword, stone_sword, iron_sword, raw_beef, raw_porkchop, raw_mutton, leather, wool)}
+    wood_sword, stone_sword, iron_sword, raw_beef, raw_porkchop, raw_mutton, leather, wool,
+    rotten_flesh, bone, arrow)}
 
 
 def main():

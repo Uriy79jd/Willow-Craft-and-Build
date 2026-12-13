@@ -886,11 +886,13 @@ def skeleton(r):
             hy = HIP + 0.02
             rbox(a, grip, (0.05, 0.07, 0.06), (cx, hy, 0), radius=0.015)
             for side in (-1, 1):
-                for i in range(3):
-                    z = side * (0.07 + i * 0.09)
-                    y = hy + 0.02 + i * i * 0.012
-                    rbox(a, wood, (0.035, 0.035, 0.1), (cx, y, z), (side * (8 + i * 12), 0, 0), radius=0.012)
-            rbox(a, "cloth:#efe8d6", (0.006, 0.006, 0.56), (cx, hy - 0.035, 0), radius=0.002)
+                for i in range(9):
+                    t = i / 8.0
+                    z = side * (0.03 + t * 0.21)
+                    y = hy + 0.005 + t * t * 0.13
+                    rbox(a, wood, (0.034, 0.034, 0.06), (cx, y, z), (side * math.degrees(math.atan(2 * t * 0.13 / 0.21)), 0, 0), radius=0.012)
+                rbox(a, wood, (0.03, 0.05, 0.03), (cx, hy + 0.15, side * 0.255), radius=0.01)
+            rbox(a, "cloth:#efe8d6", (0.006, 0.006, 0.5), (cx, hy + 0.16, 0), radius=0.002)
 
     for key, sx in (("leg_l", -1), ("leg_r", 1)):
         cx = sx * 0.075

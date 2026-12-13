@@ -80,6 +80,13 @@ func item_at(cell: Vector3i) -> StringName:
 	return cells[base]["item"]
 
 
+## The cell a piece is anchored at (a bed's foot, a fridge's bottom).
+func base_of(cell: Vector3i) -> Vector3i:
+	if not cells.has(cell):
+		return cell
+	return cells[cell].get("part_of", cell)
+
+
 ## The item a door turns into when used ("" for things that don't open).
 func toggle_partner(cell: Vector3i) -> String:
 	var item := item_at(cell)

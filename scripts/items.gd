@@ -67,7 +67,8 @@ static func _register() -> void:
 	_add(&"soil", { "name": "Soil", "kind": "block", "tab": "nature" })
 	_add(&"sticks", { "name": "Sticks", "kind": "resource", "tab": "nature" })
 	_add(&"leaves", { "name": "Leaves", "kind": "resource", "tab": "nature" })
-	_add(&"apples", { "name": "Apple", "kind": "resource", "tab": "nature" })
+	# "food": [hunger filled, saturation], Minecraft's values.
+	_add(&"apples", { "name": "Apple", "kind": "resource", "tab": "nature", "food": [4, 2.4] })
 	# Wood comes off trees as blocks you can place, like Minecraft's logs.
 	_add(&"wood", { "name": "Wood", "kind": "piece", "piece": "block", "material": "log", "tab": "nature" })
 	_add(&"sand", { "name": "Sand", "kind": "block", "tab": "nature" })
@@ -88,9 +89,12 @@ static func _register() -> void:
 	_add(&"stone_sword", { "name": "Stone sword", "kind": "sword", "level": 2, "damage": 3, "tab": "tools" })
 	_add(&"iron_sword", { "name": "Iron sword", "kind": "sword", "level": 3, "damage": 4, "tab": "tools" })
 	# From animals.
-	_add(&"raw_beef", { "name": "Raw beef", "kind": "resource", "tab": "nature" })
-	_add(&"raw_porkchop", { "name": "Raw porkchop", "kind": "resource", "tab": "nature" })
-	_add(&"raw_mutton", { "name": "Raw mutton", "kind": "resource", "tab": "nature" })
+	_add(&"raw_beef", { "name": "Raw beef", "kind": "resource", "tab": "nature", "food": [3, 1.8] })
+	_add(&"raw_porkchop", { "name": "Raw porkchop", "kind": "resource", "tab": "nature", "food": [3, 1.8] })
+	_add(&"raw_mutton", { "name": "Raw mutton", "kind": "resource", "tab": "nature", "food": [2, 1.2] })
+	_add(&"rotten_flesh", { "name": "Rotten flesh", "kind": "resource", "tab": "nature", "food": [4, 0.8] })
+	_add(&"bone", { "name": "Bone", "kind": "resource", "tab": "nature" })
+	_add(&"arrow", { "name": "Arrow", "kind": "resource", "tab": "nature" })
 	_add(&"leather", { "name": "Leather", "kind": "resource", "tab": "nature" })
 	_add(&"wool", { "name": "Wool", "kind": "resource", "tab": "nature" })
 	_add(&"bucket", { "name": "Bucket", "kind": "bucket", "tab": "tools" })

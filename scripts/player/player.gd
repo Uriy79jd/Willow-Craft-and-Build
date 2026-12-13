@@ -27,6 +27,13 @@ var first_person := true
 ## The boy or girl you play as (Settings > Character).
 var model: CharacterModel
 
+## Jumped off the ground (sprint: while sprinting), for hunger.
+signal jumped(sprint: bool)
+## Too hungry to sprint (food at 6 or below), like Minecraft.
+var can_sprint := true
+## Lying down (asleep in a bed) or dead: no moving or jumping.
+var frozen := false
+
 ## Stick input: x = right, y = down/back (same as Input.get_vector).
 var move_input := Vector2.ZERO
 var camera: Camera3D
@@ -147,6 +154,8 @@ func _physics_process(delta: float) -> void:
 	# instead of jumping).
 	var pad := Vector2.ZERO if Game.ui_open else Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var input := (move_input + pad).limit_length(1.0)
+	if frozen:
+		input = Vector2.ZERO
 	var dir := Vector3.ZERO
 	if input.length() > 0.05:
 		cancel_walk()
@@ -172,12 +181,14 @@ func _physics_process(delta: float) -> void:
 	if not swimming:
 		swim_sprinting = false
 	_water_sounds(swimming, delta)
-	var jumping := not Game.ui_open and (_want_jump or jump_held or Input.is_action_pressed("jump"))
+	var jumping := not Game.ui_open and not frozen and (_want_jump or jump_held or Input.is_action_pressed("jump"))
 	# Like Minecraft on a phone or console: a small push walks, pushing the
 	# stick all the way forward runs. Ease off and you're back to walking.
 	if input.length() > 0.92 and input.y < -0.7 and not crouching:
 		sprinting = true
 	elif input.length() < 0.6 or input.y > -0.3:
+		sprinting = false
+	if not can_sprint and not flying:
 		sprinting = false
 	var speed := walk_speed
 	if flying:
@@ -246,6 +257,7 @@ func _physics_process(delta: float) -> void:
 			_fall(delta)
 	elif jumping:
 		velocity.y = jump_velocity
+		jumped.emit(sprinting and dir.length() > 0.1)
 		if sprinting and dir.length() > 0.1:
 			var push := dir.normalized() * SPRINT_JUMP_BOOST
 			velocity.x += push.x

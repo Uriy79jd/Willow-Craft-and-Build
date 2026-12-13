@@ -28,6 +28,8 @@ var tap_at_crosshair := true
 ## True while a menu, the inventory or crafting is open: the world stops
 ## taking moves, looks, jumps and button presses.
 var ui_open := false
+## True while you're dead (dropped things don't float back to you).
+var player_dead := false
 
 
 func _ready() -> void:
