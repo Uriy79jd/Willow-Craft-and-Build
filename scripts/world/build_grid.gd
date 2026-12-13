@@ -1,16 +1,24 @@
 class_name BuildGrid
 extends Node3D
 ## Placed building pieces and furniture on a 1 m grid, Minecraft-style, drawn in
-## batches (one MultiMesh per item per 32 m region) so big builds stay cheap.
+## batches (one MultiMesh per item per 16 m region) so big builds stay cheap.
+## A change redraws only its own region (and the next one over when it sits on
+## the edge), at once, in the same frame, and only the collision of the cells
+## whose shape changed is made again, so building stays quick however much
+## you've built.
 
-const REGION := 32
+const REGION := 16
 
 ## cell (Vector3i) -> { "item": StringName, "rot": int } for the base cell, or
 ## { "part_of": Vector3i } for the upper cells of tall things like the fridge.
 var cells: Dictionary = {}
 
-var _regions: Dictionary = {}     # Vector2i -> Node3D
+var _regions: Dictionary = {}     # Vector2i -> Node3D (drawing)
+var _bodies: Dictionary = {}      # Vector2i -> StaticBody3D (collision)
+var _shapes: Dictionary = {}      # Vector2i -> { cell: [signature, Array of CollisionShape3D] }
+var _by_region: Dictionary = {}   # Vector2i -> { base cell: true }
 var _dirty: Dictionary = {}       # Vector2i -> true
+var _flush_queued := false
 
 
 func region_of(cell: Vector3i) -> Vector2i:
@@ -72,6 +80,14 @@ func item_at(cell: Vector3i) -> StringName:
 	return cells[base]["item"]
 
 
+## The item a door turns into when used ("" for things that don't open).
+func toggle_partner(cell: Vector3i) -> String:
+	var item := item_at(cell)
+	if item == &"":
+		return ""
+	return Blocks.furniture().get(String(item), {}).get("opens", "")
+
+
 ## Opens or closes a door (any furniture with an "opens" partner). Returns
 ## true when something changed.
 func toggle(cell: Vector3i) -> bool:
@@ -99,11 +115,40 @@ func remove(cell: Vector3i) -> StringName:
 	return info["item"]
 
 
-## A block's neighbours may sit in the next region over, so redraw those too.
+## Puts saved pieces back (before anything is drawn).
+func restore(pieces: Dictionary) -> void:
+	for cell: Vector3i in pieces:
+		cells[cell] = pieces[cell]
+		_mark_dirty(cell)
+
+
+## Notes a changed cell: keeps the per-region list of pieces up to date and
+## queues its region for redrawing. A piece on the edge of a region changes
+## how its neighbours across the edge look (joins, corners), so that region
+## is redrawn too.
 func _mark_dirty(cell: Vector3i) -> void:
-	for d in [Vector3i.ZERO, Vector3i(1, 0, 0), Vector3i(-1, 0, 0), Vector3i(0, 0, 1), Vector3i(0, 0, -1),
-			Vector3i(1, 0, 1), Vector3i(1, 0, -1), Vector3i(-1, 0, 1), Vector3i(-1, 0, -1)]:
-		_dirty[region_of(cell + d)] = true
+	var region := region_of(cell)
+	var info: Dictionary = cells.get(cell, {})
+	if info.has("item"):
+		if not _by_region.has(region):
+			_by_region[region] = {}
+		_by_region[region][cell] = true
+	elif _by_region.has(region):
+		(_by_region[region] as Dictionary).erase(cell)
+	_dirty[region] = true
+	var lx := posmod(cell.x, REGION)
+	var lz := posmod(cell.z, REGION)
+	var dx := -1 if lx == 0 else (1 if lx == REGION - 1 else 0)
+	var dz := -1 if lz == 0 else (1 if lz == REGION - 1 else 0)
+	if dx != 0:
+		_dirty[region + Vector2i(dx, 0)] = true
+	if dz != 0:
+		_dirty[region + Vector2i(0, dz)] = true
+	if dx != 0 and dz != 0:
+		_dirty[region + Vector2i(dx, dz)] = true
+	if not _flush_queued and is_inside_tree():
+		_flush_queued = true
+		flush.call_deferred()
 
 
 ## Slabs and stairs can go in the top half (upside-down stairs).
@@ -303,11 +348,19 @@ static func cell_transform(cell: Vector3i, rot: int, top := false) -> Transform3
 
 
 func _process(_delta: float) -> void:
+	flush()
+
+
+## Redraws every changed region now (also runs at the end of the frame the
+## change happened in, so a placed block shows up straight away).
+func flush() -> void:
+	_flush_queued = false
 	if _dirty.is_empty():
 		return
-	for region in _dirty:
-		_rebuild(region)
+	var regions := _dirty.keys()
 	_dirty.clear()
+	for region: Vector2i in regions:
+		_rebuild(region)
 
 
 func _rebuild(region: Vector2i) -> void:
@@ -315,16 +368,22 @@ func _rebuild(region: Vector2i) -> void:
 	if old != null:
 		old.queue_free()
 		_regions.erase(region)
+	var body: StaticBody3D = _bodies.get(region)
+	if body == null:
+		body = StaticBody3D.new()
+		body.name = "BuildBody_%d_%d" % [region.x, region.y]
+		body.collision_layer = 1 | 8
+		body.collision_mask = 0
+		body.set_meta(&"build_region", region)
+		add_child(body)
+		_bodies[region] = body
+		_shapes[region] = {}
+	var old_shapes: Dictionary = _shapes[region]
+	var new_shapes := {}
 
-	var groups: Dictionary = {}   # [item id, joined sides] -> Array[Transform3D]
-	var body := StaticBody3D.new()
-	body.collision_layer = 1 | 8
-	body.collision_mask = 0
-	body.set_meta(&"build_region", region)
-	for cell: Vector3i in cells:
+	var groups: Dictionary = {}   # [item id, joined sides, variant, flat] -> Array[Transform3D]
+	for cell: Vector3i in _by_region.get(region, {}):
 		var info: Dictionary = cells[cell]
-		if info.has("part_of") or region_of(cell) != region:
-			continue
 		var variant := ""
 		var rot: int = info["rot"]
 		if _is_stairs(info):
@@ -352,18 +411,33 @@ func _rebuild(region: Vector2i) -> void:
 		if not groups.has(group):
 			groups[group] = []
 		groups[group].append(xform)
+		# Collision: keep the cell's shapes when its shape hasn't changed.
+		var sig := [info["item"], variant, rot, top]
+		var had: Array = old_shapes.get(cell, [])
+		if not had.is_empty() and had[0] == sig:
+			new_shapes[cell] = had
+			old_shapes.erase(cell)
+			continue
+		var made: Array = []
 		for b in Blocks.boxes(Items.get_item(info["item"]), variant):
 			var size: Vector3 = b[0]
 			if size.x < 0.05 or size.y < 0.05 or size.z < 0.03:
 				continue # knobs and handles don't need collision
-			var shape := CollisionShape3D.new()
+			var cs := CollisionShape3D.new()
 			var box := BoxShape3D.new()
 			box.size = size
-			shape.shape = box
-			shape.transform = xform * Transform3D(Basis(), b[1])
-			body.add_child(shape)
+			cs.shape = box
+			cs.transform = xform * Transform3D(Basis(), b[1])
+			body.add_child(cs)
+			made.append(cs)
+		new_shapes[cell] = [sig, made]
+	# Shapes of cells that changed or went away.
+	for cell: Vector3i in old_shapes:
+		for cs: CollisionShape3D in old_shapes[cell][1]:
+			body.remove_child(cs)
+			cs.free()
+	_shapes[region] = new_shapes
 	if groups.is_empty():
-		body.free()
 		return
 
 	var node := Node3D.new()
@@ -379,6 +453,5 @@ func _rebuild(region: Vector2i) -> void:
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
 		node.add_child(mmi)
-	node.add_child(body)
 	add_child(node)
 	_regions[region] = node

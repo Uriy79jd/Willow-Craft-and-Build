@@ -730,12 +730,185 @@ def beehive(r):
     blob(b, "gloss:#f2a72e", (0.043, -0.505, -0.2), (0.009, 0.012, 0.009))
 
 
+# ------------------------------------------------------------------ monsters
+# Our own night monsters, in Willow's cozy style: a mossy, shambling zombie in
+# old patched clothes, and a skeleton of rounded ivory bones with a wooden bow.
+
+def zombie(r):
+    skin = "skin:#93a47c"
+    skin_dark = "skin:#7a8c64"
+    moss = "cloth:#5d7a3c"
+    hair = "hair:#3b3a2c"
+    shirt = "cloth:#9a9a8c"
+    vest = "knit:#b08a3e"
+    trousers = "cloth:#6b5340"
+    patch = "cloth:#8c6f4f"
+    boot = "leather:#4a3a2e"
+
+    h = r.part("head", (0, NECK, 0))
+    head_base(h, skin, ear=False)
+    for s in (-1, 1):
+        rbox(h, skin, (0.04, 0.08, 0.06), (s * (HEAD_W / 2 + 0.01), NECK + 0.17, 0.02), radius=0.018)
+    ey = NECK + 0.18
+    for s in (-1, 1):
+        x = s * 0.105
+        # Sunken, shadowy eyes with a faint pale glow.
+        rbox(h, "eye:#2c3324", (0.09, 0.08, 0.012), (x, ey, HF - 0.002), radius=0.016)
+        rbox(h, "gloss:#d9d38f", (0.03, 0.026, 0.01), (x + s * 0.01, ey - 0.004, HF - 0.007), radius=0.008)
+        # Heavy, tired brows.
+        rbox(h, skin_dark, (0.1, 0.03, 0.02), (x, ey + 0.058, HF - 0.004), (0, 0, s * 10), radius=0.01)
+    rbox(h, skin_dark, (0.05, 0.04, 0.024), (0, ey - 0.065, HF - 0.008), radius=0.012)
+    # A crooked, stitched mouth.
+    rbox(h, "eye:#2c2a20", (0.13, 0.016, 0.01), (0.01, ey - 0.13, HF - 0.003), (0, 0, -4), radius=0.006)
+    for i in range(5):
+        rbox(h, "cloth:#d8cfb0", (0.006, 0.034, 0.008), (-0.045 + i * 0.026, ey - 0.13, HF - 0.007), radius=0.002)
+    # Patchy hair and a tuft of moss on top.
+    top = NECK + HEAD
+    rbox(h, hair, (HEAD_W + 0.02, 0.06, HEAD_D * 0.75), (0.02, top - 0.01, 0.05), radius=0.03)
+    for x, z, ln in ((-0.15, -0.12, 0.08), (0.05, -0.15, 0.1), (0.17, -0.1, 0.07), (-0.05, 0.12, 0.09)):
+        rbox(h, hair, (0.09, ln, 0.07), (x, top - ln / 2 + 0.01, z), (10, 0, x * 80), radius=0.025)
+    blob(h, moss, (-0.12, top + 0.01, 0.06), (0.09, 0.035, 0.08))
+    blob(h, moss, (HEAD_W / 2 - 0.01, NECK + 0.3, 0.1), (0.03, 0.06, 0.06))
+
+    b = r.part("body", (0, NECK, 0))
+    rbox(b, shirt, (BODY_W, NECK - HIP - 0.02, BODY_D), (0, (NECK + HIP) / 2 + 0.01, 0), radius=0.045)
+    # A ragged knit vest, open at the front, with a frayed hem.
+    for sx in (-1, 1):
+        rbox(b, vest, (BODY_W / 2 - 0.04, NECK - HIP - 0.06, BODY_D + 0.02),
+             (sx * (BODY_W / 4 + 0.02), (NECK + HIP) / 2 + 0.03, 0), radius=0.03)
+        for i in range(3):
+            rbox(b, vest, (0.05, 0.05, BODY_D + 0.02), (sx * (0.06 + i * 0.05), HIP + 0.04 - (i % 2) * 0.02, 0),
+                 (0, 0, (i - 1) * 12), radius=0.015)
+    rbox(b, vest, (BODY_W + 0.02, 0.2, 0.05), (0, (NECK + HIP) / 2 + 0.03, BODY_D / 2 + 0.005), radius=0.03)
+    blob(b, moss, (0.13, NECK - 0.02, 0.0), (0.07, 0.03, 0.1))
+    for i, (x, y) in enumerate(((-0.05, NECK - 0.12), (-0.04, NECK - 0.22))):
+        blob(b, "cloth:#5b4a35", (x, y, FRONT - 0.006), (0.012, 0.012, 0.005))
+
+    aw, ad = 0.17, 0.19
+    for key, sx in (("arm_l", -1), ("arm_r", 1)):
+        cx = sx * (BODY_W / 2 + aw / 2 + 0.005)
+        a = r.part(key, (cx, NECK - 0.05, 0))
+        top_y = NECK + 0.005
+        rbox(a, shirt, (aw, 0.2, ad), (cx, top_y - 0.1, 0), radius=0.04)
+        # Torn sleeve, bare arm and a big hand.
+        for i in range(3):
+            rbox(a, shirt, (0.05, 0.05, ad + 0.01), (cx - 0.05 + i * 0.05, top_y - 0.2 - (i % 2) * 0.02, 0),
+                 (0, 0, (i - 1) * 15), radius=0.012)
+        rbox(a, skin, (aw - 0.03, top_y - HIP - 0.25, ad - 0.03), (cx, (top_y - 0.2 + HIP + 0.05) / 2, 0), radius=0.035)
+        rbox(a, skin, (aw - 0.01, 0.11, ad - 0.01), (cx, HIP + 0.055, 0), radius=0.03)
+        if sx > 0:
+            blob(a, moss, (cx + 0.06, top_y - 0.05, 0.02), (0.04, 0.05, 0.06))
+
+    lw, ld = 0.19, 0.21
+    for key, sx in (("leg_l", -1), ("leg_r", 1)):
+        cx = sx * (lw / 2 + 0.005)
+        g = r.part(key, (cx, HIP, 0))
+        rbox(g, trousers, (lw, HIP - 0.12, ld), (cx, (HIP + 0.12) / 2 + 0.01, 0), radius=0.035)
+        if sx < 0:
+            rbox(g, patch, (0.1, 0.1, 0.012), (cx, 0.27, -ld / 2 - 0.004), (0, 0, 8), radius=0.01)
+            for i in range(4):
+                rbox(g, "cloth:#e0d5b8", (0.012, 0.004, 0.006), (cx - 0.05, 0.24 + i * 0.022, -ld / 2 - 0.01),
+                     radius=0.002)
+        else:
+            # A torn cuff showing a green shin.
+            rbox(g, skin, (lw - 0.03, 0.06, ld - 0.03), (cx, 0.13, 0), radius=0.02)
+        rbox(g, boot, (lw + 0.004, 0.1, ld + 0.01), (cx, 0.05, -0.01), radius=0.03)
+        rbox(g, "leather:#2e241c", (lw + 0.012, 0.025, ld + 0.03), (cx, 0.012, -0.012), radius=0.01)
+
+
+def _bone(m, mat, a, b, w, knob=1.6):
+    """A rounded bone from point a to point b (Godot coords), knobbly ends."""
+    a, b = Vector(a), Vector(b)
+    mid = (a + b) / 2
+    ln = (b - a).length
+    d = (b - a).normalized()
+    ob = rbox(m, mat, (w, ln, w), tuple(mid), radius=w * 0.45)
+    # Tilt from vertical towards d (only small tilts are used here).
+    rx = math.degrees(math.atan2(-d.z, d.y))
+    rz = math.degrees(math.atan2(-d.x, d.y))
+    if abs(rx) > 0.1 or abs(rz) > 0.1:
+        turn(ob, tuple(mid), (rx, 0, rz))
+    for p in (a, b):
+        blob(m, mat, tuple(p), (w * knob / 2, w * knob / 2.2, w * knob / 2))
+
+
+def skeleton(r):
+    bone = "bone:#e9e2cd"
+    shade = "bone:#cfc6ad"
+    hole = "eye:#1f1b17"
+
+    h = r.part("head", (0, NECK, 0))
+    cy = NECK + HEAD / 2
+    rbox(h, bone, (HEAD_W - 0.02, HEAD - 0.04, HEAD_D - 0.02), (0, cy + 0.02, 0), radius=0.09, step=0.04)
+    ey = NECK + 0.19
+    for s in (-1, 1):
+        # Round, hollow eye sockets with a tiny spark deep inside.
+        blob(h, hole, (s * 0.1, ey, HF + 0.006), (0.058, 0.055, 0.02))
+        blob(h, "gloss:#f3f0e6", (s * 0.1 + 0.01, ey + 0.01, HF - 0.006), (0.009, 0.009, 0.004))
+        rbox(h, shade, (0.1, 0.022, 0.02), (s * 0.1, ey + 0.065, HF - 0.003), (0, 0, s * 6), radius=0.009)
+    # Nose: a little upside-down heart.
+    for s in (-1, 1):
+        blob(h, hole, (s * 0.012, ey - 0.07, HF + 0.002), (0.014, 0.022, 0.012))
+    # Jaw and a row of rounded teeth.
+    rbox(h, bone, (HEAD_W - 0.1, 0.07, HEAD_D - 0.08), (0, NECK + 0.045, -0.01), radius=0.03)
+    rbox(h, hole, (0.22, 0.012, 0.01), (0, NECK + 0.08, HF + 0.016), radius=0.005)
+    for i in range(6):
+        rbox(h, bone, (0.03, 0.04, 0.014), (-0.09 + i * 0.036, NECK + 0.08, HF + 0.012), radius=0.008)
+    rbox(h, bone, (0.08, 0.08, 0.08), (0, NECK + 0.0, 0.0), radius=0.03)
+
+    b = r.part("body", (0, NECK, 0))
+    # Spine, ribcage hoops and a pelvis.
+    _bone(b, shade, (0, HIP + 0.02, 0.06), (0, NECK - 0.02, 0.06), 0.05, 1.3)
+    for i in range(4):
+        y = NECK - 0.07 - i * 0.07
+        w = BODY_W - 0.04 - i * 0.03
+        rbox(b, bone, (w, 0.036, 0.03), (0, y, FRONT + 0.03), radius=0.014)
+        for sx in (-1, 1):
+            rbox(b, bone, (0.03, 0.036, BODY_D - 0.03), (sx * (w / 2 - 0.012), y, 0.02), radius=0.014)
+        rbox(b, bone, (w, 0.036, 0.03), (0, y, BODY_D / 2 - 0.0), radius=0.014)
+    rbox(b, bone, (0.05, 0.22, 0.03), (0, NECK - 0.15, FRONT + 0.025), radius=0.015)
+    rbox(b, bone, (BODY_W - 0.02, 0.05, 0.05), (0, NECK - 0.015, 0.02), radius=0.022)
+    rbox(b, bone, (BODY_W - 0.06, 0.09, BODY_D - 0.04), (0, HIP + 0.03, 0.01), radius=0.035)
+
+    for key, sx in (("arm_l", -1), ("arm_r", 1)):
+        cx = sx * (BODY_W / 2 + 0.06)
+        a = r.part(key, (cx, NECK - 0.05, 0))
+        _bone(a, bone, (cx, NECK - 0.02, 0), (cx, HIP + 0.24, 0), 0.06)
+        _bone(a, bone, (cx, HIP + 0.24, 0), (cx, HIP + 0.08, 0), 0.05)
+        rbox(a, bone, (0.08, 0.07, 0.09), (cx, HIP + 0.04, 0), radius=0.025)
+        for i in range(3):
+            rbox(a, shade, (0.016, 0.05, 0.016), (cx - 0.025 + i * 0.025, HIP - 0.01, -0.02), radius=0.006)
+        if sx < 0:
+            # The bow, in the left hand: our own simple curved stave of wood
+            # with a pale cord. Held along the arm, it stands up when aimed.
+            wood = "leather:#8a5a32"
+            grip = "leather:#4a3020"
+            hy = HIP + 0.02
+            rbox(a, grip, (0.05, 0.07, 0.06), (cx, hy, 0), radius=0.015)
+            for side in (-1, 1):
+                for i in range(3):
+                    z = side * (0.07 + i * 0.09)
+                    y = hy + 0.02 + i * i * 0.012
+                    rbox(a, wood, (0.035, 0.035, 0.1), (cx, y, z), (side * (8 + i * 12), 0, 0), radius=0.012)
+            rbox(a, "cloth:#efe8d6", (0.006, 0.006, 0.56), (cx, hy - 0.035, 0), radius=0.002)
+
+    for key, sx in (("leg_l", -1), ("leg_r", 1)):
+        cx = sx * 0.075
+        g = r.part(key, (cx, HIP, 0))
+        _bone(g, bone, (cx, HIP - 0.02, 0), (cx, 0.24, 0), 0.065)
+        _bone(g, bone, (cx, 0.24, 0), (cx, 0.06, 0), 0.055)
+        rbox(g, bone, (0.09, 0.05, 0.15), (cx, 0.025, -0.03), radius=0.02)
+
+
+MONSTERS = {"zombie": zombie, "skeleton": skeleton}
+
+
 CRITTERS = {"bee": bee, "butterfly": butterfly, "beehive": beehive}
 
 
 ANIMALS = {"cow": cow, "pig": pig, "sheep": sheep}
 
-CHARACTERS = {"boy": boy, "girl": girl, **ANIMALS, **CRITTERS}
+CHARACTERS = {"boy": boy, "girl": girl, **ANIMALS, **CRITTERS, **MONSTERS}
 
 
 # ------------------------------------------------------------------ preview

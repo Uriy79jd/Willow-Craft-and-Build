@@ -55,9 +55,14 @@ func build_rotation() -> int:
 
 
 var held: HeldItem
+## The field of view you set (degrees); it widens a little when you run or
+## fly, like Minecraft's: +15% sprinting, +10% flying, both together +26%.
+var base_fov := 70.0
+var _fov_mult := 1.0
 
 
 func _ready() -> void:
+	base_fov = fov
 	held = HeldItem.new()
 	held.camera = self
 	add_child(held)
@@ -98,6 +103,19 @@ func _process(delta: float) -> void:
 		var hit := get_world_3d().direct_space_state.intersect_ray(query)
 		pos = want if hit.is_empty() else (hit["position"] as Vector3).lerp(eye, 0.15)
 	global_transform = Transform3D(look_basis, pos)
+	_update_fov(delta)
 	target.face_yaw = yaw
 	target.face_pitch = pitch
 	target.first_person = view == View.FIRST
+
+
+func _update_fov(delta: float) -> void:
+	var want := 1.0
+	var flat := Vector2(target.velocity.x, target.velocity.z).length()
+	if target.sprinting and flat > 1.0 and not target.crouching:
+		want *= 1.15
+	if target.flying:
+		want *= 1.1
+	# Minecraft eases half the way there each tick.
+	_fov_mult = want + (_fov_mult - want) * pow(0.5, delta * 20.0)
+	fov = base_fov * _fov_mult

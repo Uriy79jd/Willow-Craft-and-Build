@@ -14,6 +14,8 @@ signal crouch_pressed
 signal save_and_quit
 ## The crouch button going down and up (flying uses it as "hold to go down").
 signal crouch_held(down: bool)
+## The Place button going down and up (hold it to keep placing).
+signal place_changed(down: bool)
 signal view_pressed
 signal menu_changed(open: bool)
 
@@ -38,6 +40,7 @@ var _hotbar := HBoxContainer.new()
 var _slots: Array[Button] = []
 var _jump: Button
 var _crouch: Button
+var _place: HoldButton
 var _top: HBoxContainer
 var _toast := Label.new()
 var _toast_tween: Tween
@@ -227,7 +230,7 @@ func is_blocking() -> bool:
 func is_over_ui(pos: Vector2) -> bool:
 	if is_blocking():
 		return true
-	for c: Control in [_hotbar, _jump, _crouch, _top]:
+	for c: Control in [_hotbar, _jump, _crouch, _place, _top]:
 		if c.is_visible_in_tree() and c.get_global_rect().grow(6).has_point(pos):
 			return true
 	return false
@@ -332,6 +335,19 @@ func _build_buttons() -> void:
 	_crouch.offset_top = -84 - 96
 	_crouch.offset_bottom = -96
 
+	# Place: like Bedrock's split controls, a button you can hold to keep
+	# placing (one block every 4 ticks wherever the + points). Tapping the
+	# screen still places one block, and holding the screen still breaks.
+	_place = HoldButton.new()
+	_style_round(_place, "Place", 96)
+	_place.held.connect(func(down: bool) -> void: place_changed.emit(down))
+	_layer.add_child(_place)
+	_place.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	_place.offset_left = -104
+	_place.offset_right = -8
+	_place.offset_top = -112 - 96 - 22 - 96
+	_place.offset_bottom = -112 - 96 - 22
+
 	_top = HBoxContainer.new()
 	_top.add_theme_constant_override("separation", 10)
 	_layer.add_child(_top)
@@ -346,6 +362,11 @@ func set_crouching(on: bool) -> void:
 
 func _round_button(text: String, size: float) -> Button:
 	var b := Button.new()
+	_style_round(b, text, size)
+	return b
+
+
+func _style_round(b: Button, text: String, size: float) -> void:
 	b.text = text
 	b.focus_mode = Control.FOCUS_NONE
 	b.custom_minimum_size = Vector2(size, size)
@@ -355,7 +376,6 @@ func _round_button(text: String, size: float) -> Button:
 	b.add_theme_stylebox_override("hover", style)
 	b.add_theme_stylebox_override("pressed", _box(LEAF, int(size / 2)))
 	b.add_theme_stylebox_override("hover_pressed", _box(LEAF, int(size / 2)))
-	return b
 
 
 func _button(text: String, on_press: Callable) -> Button:
@@ -633,7 +653,9 @@ func _show_touch_buttons() -> void:
 	var touch := not Controls.has_controller()
 	_jump.visible = touch
 	_crouch.visible = touch
+	_place.visible = touch
 	if not touch:
+		_place.release()
 		# Let go of anything a thumb was holding when the controller arrived.
 		if _jump.button_pressed:
 			jump_changed.emit(false)
@@ -822,3 +844,34 @@ class Crosshair extends Control:
 		if hud.break_progress >= 0.0:
 			draw_arc(c, 24.0, 0, TAU, 40, ink, 6.0, true)
 			draw_arc(c, 24.0, -PI / 2, -PI / 2 + TAU * clampf(hud.break_progress, 0.0, 1.0), 40, cream, 4.0, true)
+
+
+## A round button any finger can hold, even while another thumb is on the
+## move stick (plain buttons only follow the first finger on the screen).
+class HoldButton extends Button:
+	signal held(down: bool)
+	var _finger := -1
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		toggle_mode = true # shows the pressed look while held
+		toggle_mode = true # shows the pressed look while held
+
+	func _input(event: InputEvent) -> void:
+		if not is_visible_in_tree():
+			return
+		if event is InputEventScreenTouch:
+			var t := event as InputEventScreenTouch
+			if t.pressed and _finger == -1 and get_global_rect().has_point(t.position):
+				_finger = t.index
+				set_pressed_no_signal(true)
+				held.emit(true)
+			elif not t.pressed and t.index == _finger:
+				release()
+
+	func release() -> void:
+		if _finger == -1:
+			return
+		_finger = -1
+		set_pressed_no_signal(false)
+		held.emit(false)

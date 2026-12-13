@@ -282,10 +282,10 @@ func _run() -> void:
 	await get_tree().process_frame
 	_check(not cursor.is_active(), "the cursor hides when the inventory closes")
 	main.hud._show_touch_buttons()
-	_check(not main.hud._jump.visible and not main.hud._crouch.visible, "Jump and Crouch hide with a controller")
+	_check(not main.hud._jump.visible and not main.hud._crouch.visible and not main.hud._place.visible, "Jump, Crouch and Place hide with a controller")
 	Controls.pretend_controller = false
 	main.hud._show_touch_buttons()
-	_check(main.hud._jump.visible and main.hud._crouch.visible, "Jump and Crouch come back without a controller")
+	_check(main.hud._jump.visible and main.hud._crouch.visible and main.hud._place.visible, "Jump, Crouch and Place come back without a controller")
 	game.set_mode(mode_before)
 
 	# Sand with nothing under it falls, like Minecraft.
@@ -299,9 +299,9 @@ func _run() -> void:
 	var landed := false
 	for y in range(sc.y, sc.y - 12, -1):
 		if world.block_at(Vector3i(sc.x, y, sc.z)) == TerrainGenerator.Block.SAND:
-			landed = world.is_solid_cell(Vector3i(sc.x, y - 1, sc.z))
+			landed = world.is_solid_cell(Vector3i(sc.x, y - 1, sc.z)) or world.build.item_at(Vector3i(sc.x, y - 1, sc.z)) != &""
 			break
-	_check(world.block_at(sc) == TerrainGenerator.Block.AIR and landed, "sand falls down to the ground")
+	_check(world.block_at(sc) == TerrainGenerator.Block.AIR and landed, "sand falls down to the ground (still there: %s, landed: %s)" % [world.block_at(sc) != TerrainGenerator.Block.AIR, landed])
 
 	# A vein of ore comes out together.
 	var v0: Vector3i = world.cell_of(player.global_position) + Vector3i(-3, -6, -3)
@@ -515,6 +515,7 @@ func _run() -> void:
 
 	await _check_beds_saplings_rocks_water(world, player, game)
 	await _check_line_placing_and_steps(main, world, player, game)
+	await _check_feel(main, world, player, game)
 
 	print("%d failed" % _fails)
 	get_tree().quit(1 if _fails > 0 else 0)
@@ -669,7 +670,7 @@ func _check_line_placing_and_steps(main: Node, world: World, player: Player, gam
 	var base := Vector3i(feet.x, h, feet.z)
 
 	# Placing, the Minecraft way: one tap is one block on the face you aim at;
-	# holding repeats every 0.2 s, only on faces pointing the same way.
+	# holding repeats every 0.2 s, on whatever face you aim at (Java).
 	world.build.place(base, &"concrete_block", 0)
 	game.set_slot(0, &"stone_bricks_block")
 	game.select_slot(0)
@@ -703,18 +704,23 @@ func _check_line_placing_and_steps(main: Node, world: World, player: Player, gam
 	_check(world.build.cells.size() == count_before + 2 and world.build.item_at(base + face * 2) == &"stone_bricks_block", "after 0.2 s held, the next block goes on the same face")
 	await get_tree().physics_frame
 	var side_hit: Dictionary = main._ray_from_center().duplicate()
+	var side_n := Vector3.UP if face.y == 0 else Vector3.RIGHT
+	var side_cell := base + face * 2
 	if not side_hit.is_empty():
-		side_hit["normal"] = Vector3.UP if face.y == 0 else Vector3.RIGHT
+		side_hit["normal"] = side_n
+		side_hit["position"] = Vector3(side_cell) + Vector3(0.5, 0.5, 0.5) + side_n * 0.5
 	main._use_timer = 0.0
 	if not side_hit.is_empty():
 		main._held_place(side_hit)
-	_check(world.build.cells.size() == count_before + 2, "a held run only places on faces pointing the same way")
-	main.camera.pitch = 1.2
+	_check(world.build.cells.size() == count_before + 3 and world.build.item_at(side_cell + Vector3i(side_n)) == &"stone_bricks_block", "a held run places on whatever face you sweep onto, like Java")
+	main.camera.pitch = 1.55
+	await get_tree().process_frame
 	await get_tree().process_frame
 	main._use_timer = 0.0
-	main._held_place(main._ray_from_center())
+	var sky_hit: Dictionary = main._ray_from_center()
+	main._held_place(sky_hit)
 	main._tap_place({})
-	_check(world.build.cells.size() == count_before + 2, "aiming at the sky places nothing")
+	_check(world.build.cells.size() == count_before + 3, "aiming at the sky places nothing (%d new, aim %s %s)" % [world.build.cells.size() - count_before, main._kind(sky_hit), sky_hit.get("position", "")])
 	main._line = {}
 	player.flying = false
 
@@ -768,3 +774,85 @@ func _check_line_placing_and_steps(main: Node, world: World, player: Player, gam
 	_check(t < 4.0, "without getting stuck (%.1f s for 10 blocks)" % t)
 	_check(slowest > player.walk_speed * 0.6, "and without slowing at each step (slowest %.2f m/s)" % slowest)
 	_check(max_jump_v < 1.0, "it steps up, no jumping (%.2f)" % max_jump_v)
+
+
+## Building shows at once, flying glides, the view widens, and your arm shows.
+func _check_feel(main: Node, world: World, player: Player, game: Node) -> void:
+	var space := player.get_world_3d().direct_space_state
+	# A dug block is gone by the next frame (no waiting on a worker thread).
+	game.set_mode(Game.Mode.SURVIVAL)
+	player.flying = false
+	var feet: Vector3i = world.cell_of(player.global_position)
+	var gx := feet.x + 2
+	var gz := feet.z - 2
+	var top := world.top_at(gx, gz)
+	var cell := Vector3i(gx, top, gz)
+	await get_tree().physics_frame
+	world.set_block(cell, TerrainGenerator.Block.AIR)
+	await get_tree().process_frame
+	await get_tree().physics_frame
+	var q := PhysicsRayQueryParameters3D.create(Vector3(cell) + Vector3(0.5, 3.0, 0.5), Vector3(cell) + Vector3(0.5, -3.0, 0.5), 1)
+	var down := space.intersect_ray(q)
+	_check(not down.is_empty() and (down["position"] as Vector3).y < float(top) + 0.1, "a dug block is gone the very next frame (ray lands at %s, top was %d)" % [down.get("position", "nothing"), top + 1])
+	world.set_block(cell, TerrainGenerator.Block.DIRT)
+	await get_tree().process_frame
+	await get_tree().physics_frame
+	down = space.intersect_ray(q)
+	_check(not down.is_empty() and (down["position"] as Vector3).y > float(top) + 0.9, "a placed block is solid the very next frame")
+
+	# A built piece is drawn and solid the next frame too.
+	var bc := Vector3i(gx, top + 6, gz)
+	world.build.place(bc, &"planks_block", 0)
+	await get_tree().process_frame
+	await get_tree().physics_frame
+	var bq := PhysicsRayQueryParameters3D.create(Vector3(bc) + Vector3(0.5, 3.0, 0.5), Vector3(bc) + Vector3(0.5, -0.5, 0.5), 8)
+	var bh := space.intersect_ray(bq)
+	_check(not bh.is_empty() and (bh["position"] as Vector3).y > float(bc.y) + 0.9, "a placed piece is solid the very next frame")
+	var region: Vector2i = world.build.region_of(bc)
+	var shapes_before: int = (world.build._bodies[region] as Node).get_child_count()
+	world.build.place(bc + Vector3i(0, 0, 1), &"planks_block", 0)
+	world.build.flush()
+	var shapes_after: int = (world.build._bodies[region] as Node).get_child_count()
+	_check(shapes_after == shapes_before + 1, "placing one piece adds one collision box, without remaking the rest (%d -> %d)" % [shapes_before, shapes_after])
+	world.build.remove(bc + Vector3i(0, 0, 1))
+	world.build.remove(bc)
+	world.build.flush()
+
+	# Flying: Minecraft's speed, gliding to a stop.
+	game.set_mode(Game.Mode.CREATIVE)
+	player.global_position = Vector3(feet) + Vector3(0.5, 40.0, 0.5)
+	player.flying = true
+	player.move_input = Vector2(0, -0.85)
+	player.sprinting = false
+	for i in 150:
+		await get_tree().physics_frame
+	var flat := Vector2(player.velocity.x, player.velocity.z).length()
+	_check(absf(flat - 10.92 * 0.85) < 0.5, "flying is Minecraft's 10.9 blocks a second at full speed (%.2f at 85%% push)" % flat)
+	_check(main.camera.fov > 70.0 * 1.05, "the view widens while flying (%.1f)" % main.camera.fov)
+	player.move_input = Vector2(0, -1)
+	for i in 150:
+		await get_tree().physics_frame
+	flat = Vector2(player.velocity.x, player.velocity.z).length()
+	_check(absf(flat - 21.6) < 1.0, "sprint-flying is about 21.6 blocks a second (%.2f)" % flat)
+	var before := flat
+	player.move_input = Vector2.ZERO
+	for i in 6:
+		await get_tree().physics_frame
+	flat = Vector2(player.velocity.x, player.velocity.z).length()
+	_check(flat > before * 0.5 and flat < before * 0.95, "letting go while flying drifts to a stop, not dead (%.2f after 0.1 s)" % flat)
+	player.flying = false
+
+	# Empty hand: your own arm shows in first person; a swing is quick.
+	game.set_slot(0, &"")
+	game.select_slot(0)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var held: HeldItem = main.camera.held
+	_check(held._arm.visible and held._arm.get_child_count() > 0, "with nothing in your hand your arm shows in first person")
+	held.swing()
+	for i in 8:
+		await get_tree().process_frame
+	var t0 := Time.get_ticks_msec()
+	while held.is_swinging() and Time.get_ticks_msec() - t0 < 1000:
+		await get_tree().process_frame
+	_check(Time.get_ticks_msec() - t0 < 400, "a swing is over in about 6 ticks")

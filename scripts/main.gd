@@ -35,6 +35,9 @@ var _crack: MeshInstance3D
 ## What's being broken: { source, screen, key, progress }; empty when nothing is.
 var _hold: Dictionary = {}
 var _use_timer := 0.0
+var _use_was_down := false
+## The on-screen Place button is held down (phones: hold to keep placing).
+var _place_button := false
 var _last_jump := -10.0
 var _touch_move := Vector2.ZERO
 
@@ -90,6 +93,7 @@ func _ready() -> void:
 		if pressed:
 			_on_jump_pressed())
 	hud.crouch_held.connect(_on_crouch_held)
+	hud.place_changed.connect(func(down: bool) -> void: _place_button = down)
 	hud.view_pressed.connect(camera.toggle_view)
 	hud.menu_changed.connect(func(open: bool) -> void:
 		if open:
@@ -172,17 +176,18 @@ func _process(delta: float) -> void:
 		_crack.visible = false
 		_use_timer = 0.0
 		return
-	# Controller: one press of LT places once; keep holding to keep placing,
-	# locked to the line you started (see _held_place). Hold RT to keep breaking.
-	if Input.is_action_just_pressed("use"):
+	# Controller (or the Place button on the phone): one press places once;
+	# keep holding to keep placing every 4 ticks wherever you aim (see
+	# _held_place). Hold RT to keep breaking.
+	var use_down := Input.is_action_pressed("use") or _place_button
+	if use_down and not _use_was_down:
 		_line = {}
 		_use(_ray_from_center())
 		_use_timer = USE_FIRST_REPEAT
-	elif Input.is_action_pressed("use"):
+	elif use_down:
 		_use_timer -= delta
 		_held_place(_ray_from_center())
-	elif Input.is_action_just_released("use"):
-		_line = {}
+	_use_was_down = use_down
 	if Input.is_action_pressed("break"):
 		if _hold.get("source") != "pad":
 			_hold = { "source": "pad", "key": "", "progress": 0.0 }
@@ -269,7 +274,7 @@ func _kind(hit: Dictionary) -> String:
 
 # --------------------------------------------------------------------- use
 
-func _use(hit: Dictionary) -> void:
+func _use(hit: Dictionary, repeat := false) -> void:
 	if Game.held_info().get("kind", "") == "bucket":
 		_use_bucket(hit)
 		return
@@ -292,6 +297,8 @@ func _use(hit: Dictionary) -> void:
 	# Using a crafting table opens the big 3x3 crafting grid.
 	if kind == "build":
 		var cell := world.build.cell_from_hit(hit["position"], hit["normal"])
+		if repeat and not player.crouching and (world.build.item_at(cell) == &"crafting_table" or world.build.toggle_partner(cell) != ""):
+			return
 		if world.build.item_at(cell) == &"crafting_table" and not player.crouching:
 			hud.open_crafting(3)
 			return
@@ -804,10 +811,9 @@ func _drop_held() -> void:
 
 # --------------------------------------------------------------- outline
 
-## Minecraft-style outline around what the crosshair points at, so you can
-## see what you'll break or build against. Ours is bolder: thick dark edges
-## and the face you're pointing at glows softly (it shows on dark stone), so
-## you can always tell where a block will go.
+## Minecraft's outline around what the crosshair points at, so you can see
+## what you'll break or build against: thin, see-through black edges, nothing
+## else.
 func _update_outline() -> void:
 	_outline.visible = false
 	if not Controls.has_controller() and not Game.tap_at_crosshair:
@@ -826,31 +832,18 @@ func _update_outline() -> void:
 
 
 var _outline_size := Vector3.ZERO
-var _outline_face: MeshInstance3D
 
 
-func _show_outline(box: AABB, normal: Vector3) -> void:
-	box = box.grow(0.006)
+func _show_outline(box: AABB, _normal: Vector3) -> void:
+	box = box.grow(0.004)
 	if not box.size.is_equal_approx(_outline_size):
 		_outline_size = box.size
 		_outline.mesh = _outline_mesh(box.size)
 	_outline.global_position = box.position
 	_outline.visible = true
-	_outline_face.visible = normal != Vector3.ZERO
-	if _outline_face.visible:
-		var axis := 0 if normal.x != 0.0 else (1 if normal.y != 0.0 else 2)
-		var centre := box.size * 0.5
-		centre[axis] = box.size[axis] if normal[axis] > 0.0 else 0.0
-		var u := Vector3.RIGHT if axis != 0 else Vector3.BACK
-		var v := Vector3.UP if axis != 1 else Vector3.BACK
-		var quad := _outline_face.mesh as QuadMesh
-		quad.size = Vector2(box.size.dot(u), box.size.dot(v)) - Vector2(0.03, 0.03)
-		_outline_face.transform = Transform3D(Basis(u, v, normal.normalized()), centre + normal * 0.003)
-		var glow := _outline_face.material_override as StandardMaterial3D
-		glow.albedo_color.a = 0.16 + 0.07 * sin(Time.get_ticks_msec() * 0.004)
 
 
-## Thick dark edges for a box of this size, one bar along each of the 12.
+## Thin dark edges for a box of this size, one bar along each of the 12.
 static func _outline_mesh(size: Vector3) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -863,7 +856,7 @@ static func _outline_mesh(size: Vector3) -> ArrayMesh:
 		edges.append([a + Vector3(0, size.y, 0), b + Vector3(0, size.y, 0)])
 		edges.append([a, a + Vector3(0, size.y, 0)])
 	for e in edges:
-		_bar(st, e[0], e[1], 0.03, Color(0.12, 0.08, 0.05, 0.9))
+		_bar(st, e[0], e[1], 0.011, Color(0.0, 0.0, 0.0, 0.55))
 	st.generate_normals()
 	return st.commit()
 
@@ -935,17 +928,6 @@ func _make_outline() -> MeshInstance3D:
 	mi.material_override = m
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.visible = false
-	# The face you're pointing at: a soft, gently pulsing glow.
-	_outline_face = MeshInstance3D.new()
-	_outline_face.mesh = QuadMesh.new()
-	var fm := StandardMaterial3D.new()
-	fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	fm.albedo_color = Color(1.0, 0.98, 0.9, 0.22)
-	fm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	fm.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_outline_face.material_override = fm
-	_outline_face.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mi.add_child(_outline_face)
 	return mi
 
 
@@ -1075,36 +1057,29 @@ func _exit_tree() -> void:
 ## - Keep holding LT and it places again every 4 ticks (0.2 s), each time on
 ##   whatever face you're aiming at then, and only if you're aiming at a
 ##   block. Nothing is ever placed on its own or where you aren't looking.
-## - Like Bedrock, a held run only goes on faces pointing the same way as the
-##   first one, so a pillar or bridge doesn't spill onto the sides.
-var _line := {}   # cell, dir, item, top, time (the first block of a held run)
+## - Like Java, a held run places on whatever face you aim at, so sweeping
+##   across a floor or along a bridge fills every block you pass over.
+##   Doors and crafting tables only answer the first press, not a held one.
+var _line := {}   # cell, dir, item, top, time (the last block placed)
+
+
+func _use_repeat() -> float:
+	return CREATIVE_USE_REPEAT if Game.is_creative() else USE_REPEAT
 
 
 func _note_placed(cell: Vector3i, dir: Vector3i, item: StringName, top: bool) -> void:
-	if _line.is_empty() or _line.get("item") != item:
-		_line = { "dir": dir }
-	_line["cell"] = cell
-	_line["item"] = item
-	_line["top"] = top
-	_line["time"] = Time.get_ticks_msec() / 1000.0
-	_use_timer = USE_REPEAT
+	_line = { "dir": dir, "cell": cell, "item": item, "top": top, "time": Time.get_ticks_msec() / 1000.0 }
+	_use_timer = _use_repeat()
+	if camera.held != null:
+		camera.held.dip()
 
 
-## Held place, each frame.
+## Held place (LT, or the Place button on the phone), each frame.
 func _held_place(hit: Dictionary) -> void:
 	if _use_timer > 0.0:
 		return
-	_use_timer = CREATIVE_USE_REPEAT if Game.is_creative() else USE_REPEAT
-	if _line.is_empty():
-		# Nothing placed yet (say you started on air): use whatever you aim at.
-		_use(hit)
-		return
-	if Game.held() != _line["item"]:
-		_line = {}
-		return
-	var kind := _kind(hit)
-	if kind in ["ground", "build"] and _face(hit) == _line["dir"]:
-		_use(hit)
+	_use_timer = _use_repeat()
+	_use(hit, true)
 
 
 ## A tap on the screen: one use, exactly where you aim.

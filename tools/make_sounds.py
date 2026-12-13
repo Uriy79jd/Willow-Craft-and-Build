@@ -592,6 +592,132 @@ def attack(rng):
     return sweep + hit
 
 
+# ------------------------------------------------- survival: you and monsters
+
+def player_hurt(rng):
+    """Getting hurt: a soft, short 'oof' with a padded thump, gentle rather
+    than gory (our cozy take on Minecraft's hurt sound)."""
+    dur = rng.uniform(0.28, 0.36)
+    t = t_axis(dur)
+    base = rng.uniform(190, 230)
+    f0 = glide(t, [(0, base * 1.15), (0.05, base), (dur, base * 0.72)])
+    v = voice(t, rng, f0, [(640, 5, 3.0), (1150, 6, 1.6), (2500, 8, 0.4)], 0.05, 0.25)
+    v *= env(t, 0.008, dur * 0.4)
+    hit = thud(t, rng, 0.0, 0.04, 0.9, 60, 380)
+    return room(v + hit, rng, 0.12, 0.08)
+
+
+def eat(rng):
+    """One bite while eating: a quick, wet crunch (played every 4 ticks)."""
+    t = t_axis(0.16)
+    c = crunch(t, rng, 0.0, 90, 0.08, 700, 5200, (0.0004, 0.0018))
+    body = thud(t, rng, 0.0, 0.03, 0.5, 120, 600)
+    return room(c + body, rng, 0.08, 0.05)
+
+
+def burp(rng):
+    """A small, cute burp after you finish eating."""
+    dur = rng.uniform(0.35, 0.45)
+    t = t_axis(dur)
+    base = rng.uniform(95, 115)
+    f0 = glide(t, [(0, base), (dur * 0.4, base * 1.15), (dur, base * 0.85)])
+    v = voice(t, rng, f0, [(420, 4, 3.0), (900, 5, 1.6)], 0.8, 0.15)
+    return room(v * env(t, 0.03, dur * 0.5), rng, 0.12, 0.08)
+
+
+def _moan(t, rng, dur, base, rise, growl, shape=1.0):
+    f0 = glide(t, [(0, base * 0.9), (dur * 0.35, base * rise), (dur, base * 0.75)]) * shape
+    shut = voice(t, rng, f0, [(300, 4, 2.6), (800, 6, 0.6)], growl, 0.15)
+    open_ = voice(t, rng, f0, [(520, 4, 3.0), (980, 5, 1.8), (2300, 7, 0.4)], growl, 0.2)
+    o = np.clip((t - dur * 0.15) / (dur * 0.3), 0, 1) * np.clip((dur - t) / (dur * 0.3), 0, 1)
+    return (shut * (1 - o) + open_ * o) * env(t, dur * 0.12, dur * 0.7) * np.clip((dur - t) / 0.12, 0, 1)
+
+
+def zombie_say(rng):
+    """A zombie: a slow, hollow, groaning 'uuurgh', low and wobbly."""
+    dur = rng.uniform(1.0, 1.4)
+    t = t_axis(dur)
+    wob = 1 + 0.04 * np.sin(2 * np.pi * rng.uniform(4, 6) * t)
+    out = _moan(t, rng, dur, rng.uniform(78, 92), 1.2, 0.7, wob)
+    return room(out, rng, 0.25, 0.14)
+
+
+def zombie_hurt(rng):
+    """A zombie being hit: a short, gruff grunt."""
+    dur = rng.uniform(0.35, 0.45)
+    t = t_axis(dur)
+    out = _moan(t, rng, dur, rng.uniform(105, 120), 1.15, 0.9)
+    return room(out + thud(t, rng, 0.0, 0.03, 0.4), rng, 0.15, 0.1)
+
+
+def zombie_death(rng):
+    """A long groan that sinks away."""
+    dur = rng.uniform(1.3, 1.6)
+    t = t_axis(dur)
+    sink = glide(t, [(0, 1.0), (dur, 0.6)])
+    return room(_moan(t, rng, dur, rng.uniform(85, 95), 1.25, 0.8, sink), rng, 0.25, 0.14)
+
+
+def _rattle(t, rng, at, count, spread, freq=(900, 1600)):
+    out = np.zeros_like(t)
+    times = at + np.sort(rng.random(count)) * spread
+    for a in times:
+        out += knock(t, rng, a, rng.uniform(*freq), 12, 0.02, rng.uniform(0.4, 1.0))
+    return out
+
+
+def skeleton_say(rng):
+    """A skeleton: a dry, hollow clatter of bones knocking together."""
+    t = t_axis(0.7)
+    out = _rattle(t, rng, 0.0, rng.integers(9, 15), 0.45)
+    return room(out, rng, 0.12, 0.1)
+
+
+def skeleton_hurt(rng):
+    """A skeleton being hit: a sharp knock and a quick rattle."""
+    t = t_axis(0.45)
+    out = knock(t, rng, 0.0, rng.uniform(600, 800), 8, 0.05, 1.5) + _rattle(t, rng, 0.03, 8, 0.25, (1100, 2000))
+    return room(out, rng, 0.12, 0.1)
+
+
+def skeleton_death(rng):
+    """Bones tumbling into a heap."""
+    t = t_axis(1.0)
+    out = _rattle(t, rng, 0.0, 26, 0.75, (500, 1700)) + thud(t, rng, 0.05, 0.06, 0.6)
+    return room(out, rng, 0.18, 0.12)
+
+
+def bow_shoot(rng):
+    """A bow: the string's twang and the arrow's whoosh."""
+    t = t_axis(0.5)
+    f = rng.uniform(150, 175)
+    string = modes(t, rng, [f, f * 2.01, f * 3.03, f * 4.1], [0.09, 0.06, 0.04, 0.03], [1.0, 0.5, 0.25, 0.12], 0.01)
+    string *= env(t, 0.001, 0.08)
+    whoosh = band(noise(t, rng), 900, 4000) * np.sin(np.pi * np.clip(t / 0.25, 0, 1)) ** 2 * 0.35
+    return room(string + whoosh + click(t, rng, 0.0, 0.004, 1500, 6000, 0.4), rng, 0.1, 0.06)
+
+
+def arrow_hit(rng):
+    """An arrow landing: a hard, short thunk."""
+    t = t_axis(0.25)
+    out = knock(t, rng, 0.0, rng.uniform(380, 480), 6, 0.05, 1.2) + click(t, rng, 0.0, 0.003, 2000, 7000, 0.4)
+    return room(out, rng, 0.08, 0.05)
+
+
+def burn(rng):
+    """A monster caught in the sun: a soft fizzing crackle."""
+    t = t_axis(0.6)
+    fizz = band(noise(t, rng), 2500, 9000) * (0.6 + 0.4 * np.sin(np.pi * t / 0.6)) * 0.3
+    pops = grains(t, rng, 26, 0.0, 0.55, 800, 6000, (0.0004, 0.0015))
+    return room(fizz + pops, rng, 0.1, 0.06)
+
+
+def sleep(rng):
+    """Lying down in bed: a soft rustle of blankets."""
+    t = t_axis(0.8)
+    return puff(t, rng, 0.0, 0.25, 0.25, 300, 2400, 0.8) + grains(t, rng, 80, 0.05, 0.6, 900, 4000)
+
+
 GROUPS = ["grass", "gravel", "sand", "stone", "wood", "snow"]
 SOUNDS = {}
 VARIANTS_OF = {}
@@ -606,14 +732,20 @@ SOUNDS.update({
     "bee_buzz": bee_buzz, "cow_say": cow_say, "cow_hurt": cow_hurt, "pig_say": pig_say, "pig_hurt": pig_hurt,
     "pig_death": pig_death, "sheep_say": sheep_say, "sheep_hurt": sheep_hurt, "hoof_step": hoof_step,
     "attack": attack, "bucket_fill": bucket_fill, "bucket_empty": bucket_empty,
+    "player_hurt": player_hurt, "eat": eat, "burp": burp, "zombie_say": zombie_say, "zombie_hurt": zombie_hurt,
+    "zombie_death": zombie_death, "skeleton_say": skeleton_say, "skeleton_hurt": skeleton_hurt,
+    "skeleton_death": skeleton_death, "bow_shoot": bow_shoot, "arrow_hit": arrow_hit, "burn": burn, "sleep": sleep,
 })
 VARIANTS_OF.update({"bucket_fill": 2, "bucket_empty": 2, "bee_buzz": 3, "cow_hurt": 3, "pig_hurt": 3, "pig_death": 2, "sheep_say": 3,
-                    "sheep_hurt": 3, "hoof_step": 4, "attack": 3})
+                    "sheep_hurt": 3, "hoof_step": 4, "attack": 3, "player_hurt": 3, "eat": 3, "burp": 1,
+                    "zombie_say": 3, "zombie_hurt": 2, "zombie_death": 1, "skeleton_say": 3, "skeleton_hurt": 2,
+                    "skeleton_death": 1, "bow_shoot": 2, "arrow_hit": 3, "burn": 2, "sleep": 1})
 
 # How loud each sound file is in the game, before the per-use volume (dB).
 VOLUME = {"bee_buzz": -14, "hoof_step": -12, "attack": -6, "cow_say": -4, "pig_say": -3, "sheep_say": -4,
           "ui_click": -10, "pickup": -6, "leaves_rustle": -5, "craft": -6, "swim": -8, "splash": -3,
-          "bucket_fill": -5, "bucket_empty": -5}
+          "bucket_fill": -5, "bucket_empty": -5, "eat": -7, "burp": -6, "zombie_say": -4, "skeleton_say": -6,
+          "burn": -10, "sleep": -8, "arrow_hit": -5, "bow_shoot": -4, "player_hurt": -3}
 
 
 def write_wav(path, signal):

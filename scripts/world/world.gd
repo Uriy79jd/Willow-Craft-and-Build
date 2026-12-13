@@ -83,9 +83,7 @@ func restore_state(data: Dictionary) -> void:
 	herd.restore_state(data.get("animals", []))
 	critters.restore_state(data.get("hives_down", {}))
 	var pieces: Dictionary = data.get("build", {})
-	for cell: Vector3i in pieces:
-		build.cells[cell] = pieces[cell]
-		build._mark_dirty(cell)
+	build.restore(pieces)
 	# Nibbled grass keeps growing back.
 	for chunk: Vector3i in _edits:
 		var cells: Dictionary = _edits[chunk]
@@ -663,18 +661,56 @@ func edit_ground(center: Vector3, _radius: float, fill: bool) -> int:
 	return 1 if set_block(cell_of(center), Block.DIRT if fill else Block.AIR) >= 0 else 0
 
 
+## Chunks to redraw at the end of this frame, on the main thread, so a block
+## you place or break shows (or vanishes) straight away, like Minecraft.
+var _now_chunks: Dictionary = {}
+var _now_queued := false
+
+
 func _rebuild_around(cells: Array) -> void:
-	# A block's faces and soft shadows reach one cell into its neighbours.
-	var coords := {}
+	# The block's own chunk is redrawn right away, and so is any chunk it
+	# touches face to face across a chunk edge (whose side faces open or
+	# close). Soft corner shadows reach diagonally into a few more chunks;
+	# those catch up a moment later on a worker thread.
+	var now := {}
+	var later := {}
 	for c: Vector3i in cells:
+		var own := chunk_coord(Vector3(c))
+		now[own] = true
 		for dz in range(-1, 2):
 			for dy in range(-1, 2):
 				for dx in range(-1, 2):
-					coords[chunk_coord(Vector3(c + Vector3i(dx, dy, dz)))] = true
-	for coord: Vector3i in coords:
+					var coord := chunk_coord(Vector3(c + Vector3i(dx, dy, dz)))
+					if coord == own:
+						continue
+					if absi(dx) + absi(dy) + absi(dz) == 1:
+						now[coord] = true
+					else:
+						later[coord] = true
+	for coord: Vector3i in now:
+		later.erase(coord)
+		_versions[coord] = _versions.get(coord, 0) + 1
+		if _chunks.has(coord):
+			_now_chunks[coord] = true
+		elif Vector2(coord.x, coord.z).distance_to(Vector2(_last_center.x, _last_center.z)) <= view_radius:
+			_request(coord, true)
+	for coord: Vector3i in later:
 		_versions[coord] = _versions.get(coord, 0) + 1
 		if _chunks.has(coord) or Vector2(coord.x, coord.z).distance_to(Vector2(_last_center.x, _last_center.z)) <= view_radius:
 			_request(coord, true)
+	if not _now_chunks.is_empty() and not _now_queued:
+		_now_queued = true
+		_rebuild_now.call_deferred()
+
+
+func _rebuild_now() -> void:
+	_now_queued = false
+	var list := _now_chunks.keys()
+	_now_chunks.clear()
+	for coord: Vector3i in list:
+		var data := generator.generate_chunk(coord, _edits, _water)
+		data["version"] = _versions.get(coord, 0)
+		_apply_result(coord, data)
 
 
 ## Trees standing on a block that was dug out come down, like after chopping.

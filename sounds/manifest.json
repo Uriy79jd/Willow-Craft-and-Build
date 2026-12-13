@@ -322,5 +322,97 @@
    "bucket_empty_2.wav"
   ],
   "volume_db": -5
+ },
+ "player_hurt": {
+  "files": [
+   "player_hurt_1.wav",
+   "player_hurt_2.wav",
+   "player_hurt_3.wav"
+  ],
+  "volume_db": -3
+ },
+ "eat": {
+  "files": [
+   "eat_1.wav",
+   "eat_2.wav",
+   "eat_3.wav"
+  ],
+  "volume_db": -7
+ },
+ "burp": {
+  "files": [
+   "burp_1.wav"
+  ],
+  "volume_db": -6
+ },
+ "zombie_say": {
+  "files": [
+   "zombie_say_1.wav",
+   "zombie_say_2.wav",
+   "zombie_say_3.wav"
+  ],
+  "volume_db": -4
+ },
+ "zombie_hurt": {
+  "files": [
+   "zombie_hurt_1.wav",
+   "zombie_hurt_2.wav"
+  ],
+  "volume_db": 0
+ },
+ "zombie_death": {
+  "files": [
+   "zombie_death_1.wav"
+  ],
+  "volume_db": 0
+ },
+ "skeleton_say": {
+  "files": [
+   "skeleton_say_1.wav",
+   "skeleton_say_2.wav",
+   "skeleton_say_3.wav"
+  ],
+  "volume_db": -6
+ },
+ "skeleton_hurt": {
+  "files": [
+   "skeleton_hurt_1.wav",
+   "skeleton_hurt_2.wav"
+  ],
+  "volume_db": 0
+ },
+ "skeleton_death": {
+  "files": [
+   "skeleton_death_1.wav"
+  ],
+  "volume_db": 0
+ },
+ "bow_shoot": {
+  "files": [
+   "bow_shoot_1.wav",
+   "bow_shoot_2.wav"
+  ],
+  "volume_db": -4
+ },
+ "arrow_hit": {
+  "files": [
+   "arrow_hit_1.wav",
+   "arrow_hit_2.wav",
+   "arrow_hit_3.wav"
+  ],
+  "volume_db": -5
+ },
+ "burn": {
+  "files": [
+   "burn_1.wav",
+   "burn_2.wav"
+  ],
+  "volume_db": -10
+ },
+ "sleep": {
+  "files": [
+   "sleep_1.wav"
+  ],
+  "volume_db": -8
  }
 }

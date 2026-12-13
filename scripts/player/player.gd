@@ -41,7 +41,14 @@ var descending := false
 ## Hop up one-block steps by walking into them (touch only).
 var auto_jump := true
 @export var sprint_speed := 6.6
-@export var fly_speed := 9.0
+## Minecraft's creative flying: about 10.9 blocks a second, 21.6 sprinting,
+## with momentum that drifts to a stop (air drag 0.91 a tick) when you let go.
+## Up and down: 7.5 blocks a second, settling quickly (drag 0.6 a tick).
+@export var fly_speed := 10.92
+const FLY_SPRINT_SPEED := 21.6
+const FLY_DRAG_PER_TICK := 0.91
+const FLY_RISE_SPEED := 7.5
+const FLY_RISE_DRAG_PER_TICK := 0.6
 
 var _target: Variant = null
 var _stop_distance := 0.4
@@ -174,7 +181,7 @@ func _physics_process(delta: float) -> void:
 		sprinting = false
 	var speed := walk_speed
 	if flying:
-		speed = fly_speed * (1.6 if sprinting else 1.0)
+		speed = FLY_SPRINT_SPEED if sprinting else fly_speed
 	elif crouching:
 		speed = walk_speed * 0.35
 	elif sprinting:
@@ -195,15 +202,25 @@ func _physics_process(delta: float) -> void:
 		grip *= AIR_GRIP
 	elif swimming:
 		grip *= WATER_GRIP
-	velocity.x = move_toward(velocity.x, target_velocity.x, grip * delta)
-	velocity.z = move_toward(velocity.z, target_velocity.z, grip * delta)
+	if flying:
+		# Glide: speed builds up and drifts away the way Minecraft's does.
+		var keep := pow(FLY_DRAG_PER_TICK, delta * 20.0)
+		var flat_target := Vector2(target_velocity.x, target_velocity.z)
+		if _knock_left > 0.0:
+			flat_target = Vector2(velocity.x, velocity.z)
+		velocity.x = flat_target.x + (velocity.x - flat_target.x) * keep
+		velocity.z = flat_target.y + (velocity.z - flat_target.y) * keep
+	else:
+		velocity.x = move_toward(velocity.x, target_velocity.x, grip * delta)
+		velocity.z = move_toward(velocity.z, target_velocity.z, grip * delta)
 	if flying:
 		var rise := 0.0
 		if jumping:
 			rise += 1.0
 		if descending:
 			rise -= 1.0
-		velocity.y = move_toward(velocity.y, rise * fly_speed * 0.8, acceleration * 2.0 * delta)
+		var keep_y := pow(FLY_RISE_DRAG_PER_TICK, delta * 20.0)
+		velocity.y = rise * FLY_RISE_SPEED + (velocity.y - rise * FLY_RISE_SPEED) * keep_y
 		if is_on_floor() and descending:
 			flying = false
 			descending = false
