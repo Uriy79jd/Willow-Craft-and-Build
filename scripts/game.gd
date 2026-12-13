@@ -237,6 +237,9 @@ func pickaxe_level() -> int:
 const TICK := 0.05
 ## Pause after a block breaks before the next one starts (6 ticks).
 const BREAK_DELAY := 0.3
+## Creative: blocks go the moment you aim at them, 3 ticks apart, so flying
+## along with Break held clears a path as fast as you sweep.
+const CREATIVE_BREAK_DELAY := 0.15
 ## Speed of the right tool by its level: wood, stone, iron.
 const TOOL_SPEED := { 1: 2.0, 2: 4.0, 3: 6.0 }
 ## Ground blocks: [hardness, best tool, pickaxe level needed to get a drop].

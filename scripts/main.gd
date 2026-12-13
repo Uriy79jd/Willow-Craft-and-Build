@@ -15,6 +15,9 @@ const ATTACK_EVERY := 0.45
 ## (0.2 s) after the first.
 const USE_REPEAT := 0.2
 const USE_FIRST_REPEAT := 0.2
+## Creative, flying and building fast: a held place repeats a little quicker
+## (3 ticks), so you can sweep out a wall or a floor as you fly along.
+const CREATIVE_USE_REPEAT := 0.15
 ## A short pause between blocks when you keep holding Break, like Minecraft
 ## (5 ticks in survival; in creative blocks break at once, 6 ticks apart).
 ## Creative: a block still cracks and crumbles as you break it, just quickly
@@ -635,7 +638,7 @@ func _update_hold(delta: float) -> void:
 		# Breaks at once. Creative waits 6 ticks before the next one, like
 		# Minecraft; instant blocks in survival only wait a tick.
 		_hold["progress"] = 0.0
-		_hold["pause"] = Game.BREAK_DELAY if Game.is_creative() else Game.TICK
+		_hold["pause"] = Game.CREATIVE_BREAK_DELAY if Game.is_creative() else Game.TICK
 		_crack.visible = false
 		_show_progress(-1.0)
 		_break(hit, kind, ground_material)
@@ -1091,7 +1094,7 @@ func _note_placed(cell: Vector3i, dir: Vector3i, item: StringName, top: bool) ->
 func _held_place(hit: Dictionary) -> void:
 	if _use_timer > 0.0:
 		return
-	_use_timer = USE_REPEAT
+	_use_timer = CREATIVE_USE_REPEAT if Game.is_creative() else USE_REPEAT
 	if _line.is_empty():
 		# Nothing placed yet (say you started on air): use whatever you aim at.
 		_use(hit)

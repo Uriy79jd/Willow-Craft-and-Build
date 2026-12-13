@@ -359,7 +359,7 @@ func _run() -> void:
 			main._update_hold(0.016)
 			_check(world.build.cells.size() == before_count - 1, "in creative a block breaks the moment you press, like Minecraft")
 			main._update_hold(0.016)
-			_check(main._hold.get("pause", 0.0) > 0.2, "and the next one waits 0.3 s while you hold")
+			_check(main._hold.get("pause", 0.0) > 0.1 and main._hold.get("pause", 0.0) < 0.2, "and the next one goes 0.15 s later while you hold")
 			main._end_hold()
 	_check(game.chops_needed() == 1, "in creative one hit knocks a tree down, even without an axe")
 	_check(main.USE_REPEAT <= 0.21, "holding Use places a block every 0.2 s, like Minecraft")
@@ -695,7 +695,7 @@ func _check_line_placing_and_steps(main: Node, world: World, player: Player, gam
 	main._tap_place(hit)
 	_check(world.build.cells.size() == count_before + 1 and world.build.item_at(base + face) == &"stone_bricks_block", "one tap places exactly one block, on the face you aim at")
 	await get_tree().physics_frame
-	main._use_timer = USE_REPEAT_FOR_TEST
+	main._use_timer = 0.1
 	main._held_place(main._ray_from_center())
 	_check(world.build.cells.size() == count_before + 1, "holding place waits 0.2 s before the next block")
 	main._use_timer = 0.0
