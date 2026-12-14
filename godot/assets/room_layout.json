@@ -1,0 +1,635 @@
+{
+ "interactables": [
+  {
+   "id": "bed",
+   "label": "Bed",
+   "focus": [
+    0.7,
+    0.5,
+    -1.4
+   ],
+   "stand": [
+    1.75,
+    0.0,
+    -1.0
+   ],
+   "use": {
+    "lie_feet": [
+     0.8,
+     0.53,
+     -0.6
+    ],
+    "lie_head_dir": [
+     0,
+     0.0,
+     -1
+    ]
+   },
+   "actions": [
+    {
+     "id": "sleep",
+     "label": "Sleep",
+     "anim": "Sleep",
+     "minutes": 480,
+     "effects": {
+      "energy": 12.0,
+      "comfort": 3.0
+     },
+     "pose": "lie",
+     "coins": 0
+    },
+    {
+     "id": "rest",
+     "label": "Lie down and rest",
+     "anim": "Sleep",
+     "minutes": 45,
+     "effects": {
+      "energy": 4.0,
+      "comfort": 10.0
+     },
+     "pose": "lie",
+     "coins": 0
+    }
+   ],
+   "meshes": [
+    "FURN_bed"
+   ]
+  },
+  {
+   "id": "bookshelf",
+   "label": "Bookshelf",
+   "focus": [
+    -2.79,
+    1.0,
+    -1.1
+   ],
+   "stand": [
+    -2.25,
+    0.0,
+    -1.1
+   ],
+   "use": {
+    "facing": [
+     -1,
+     0.0,
+     0
+    ]
+   },
+   "actions": [
+    {
+     "id": "read",
+     "label": "Read a book",
+     "anim": "Read",
+     "minutes": 60,
+     "effects": {
+      "fun": 14.0,
+      "comfort": 4.0
+     },
+     "pose": "stand",
+     "coins": 0
+    },
+    {
+     "id": "browse",
+     "label": "Browse the books",
+     "anim": "Idle",
+     "minutes": 15,
+     "effects": {
+      "fun": 6.0
+     },
+     "pose": "stand",
+     "coins": 0
+    }
+   ],
+   "meshes": [
+    "FURN_bookshelf"
+   ]
+  },
+  {
+   "id": "sofa",
+   "label": "Sofa",
+   "focus": [
+    -2.525,
+    0.5,
+    1.0
+   ],
+   "stand": [
+    -1.9,
+    0.0,
+    0.05
+   ],
+   "use": {
+    "sit_root": [
+     -2.42,
+     0.0,
+     1.0
+    ],
+    "facing": [
+     1,
+     0.0,
+     0
+    ],
+    "lie_feet": [
+     -2.45,
+     0.5,
+     1.75
+    ],
+    "lie_head_dir": [
+     0,
+     0.0,
+     -1
+    ]
+   },
+   "actions": [
+    {
+     "id": "sit",
+     "label": "Sit and relax",
+     "anim": "Sit",
+     "minutes": 60,
+     "effects": {
+      "comfort": 16.0,
+      "fun": 2.0
+     },
+     "pose": "sit",
+     "coins": 0
+    },
+    {
+     "id": "nap",
+     "label": "Take a nap",
+     "anim": "Sleep",
+     "minutes": 90,
+     "effects": {
+      "energy": 7.0,
+      "comfort": 6.0
+     },
+     "pose": "lie",
+     "coins": 0
+    }
+   ],
+   "meshes": [
+    "FURN_sofa"
+   ]
+  },
+  {
+   "id": "bigplant",
+   "label": "Fiddle plant",
+   "focus": [
+    -2.55,
+    0.9,
+    -2.15
+   ],
+   "stand": [
+    -2.05,
+    0.0,
+    -1.7
+   ],
+   "use": {
+    "facing": [
+     -0.6,
+     0.0,
+     -0.55
+    ]
+   },
+   "actions": [
+    {
+     "id": "water",
+     "label": "Water the plant",
+     "anim": "Water",
+     "minutes": 10,
+     "effects": {
+      "fun": 10.0,
+      "comfort": 6.0
+     },
+     "pose": "stand",
+     "coins": 0
+    }
+   ],
+   "meshes": [
+    "FURN_bigplant"
+   ]
+  },
+  {
+   "id": "desk",
+   "label": "Desk",
+   "focus": [
+    2.65,
+    0.8,
+    -0.0
+   ],
+   "stand": [
+    1.75,
+    0.0,
+    0.35
+   ],
+   "use": {
+    "sit_root": [
+     2.12,
+     0.0,
+     -0.0
+    ],
+    "facing": [
+     1,
+     0.0,
+     0
+    ]
+   },
+   "actions": [
+    {
+     "id": "browse",
+     "label": "Browse the web",
+     "anim": "SitType",
+     "minutes": 45,
+     "effects": {
+      "fun": 10.0
+     },
+     "pose": "sit",
+     "coins": 0
+    },
+    {
+     "id": "work",
+     "label": "Freelance illustration",
+     "anim": "SitType",
+     "minutes": 120,
+     "effects": {
+      "fun": -3.0,
+      "energy": -3.0
+     },
+     "pose": "sit",
+     "coins": 90
+    }
+   ],
+   "meshes": [
+    "FURN_desk",
+    "FURN_chair"
+   ]
+  },
+  {
+   "id": "window",
+   "label": "Window",
+   "focus": [
+    3.0,
+    1.6,
+    -0.5
+   ],
+   "stand": [
+    1.9,
+    0.0,
+    -0.9
+   ],
+   "use": {
+    "facing": [
+     1,
+     0.0,
+     0
+    ]
+   },
+   "actions": [
+    {
+     "id": "gaze",
+     "label": "Look outside",
+     "anim": "Idle",
+     "minutes": 15,
+     "effects": {
+      "comfort": 10.0,
+      "fun": 3.0
+     },
+     "pose": "stand",
+     "coins": 0
+    }
+   ],
+   "meshes": []
+  },
+  {
+   "id": "fridge",
+   "label": "Fridge",
+   "focus": [
+    2.65,
+    1.0,
+    2.18
+   ],
+   "stand": [
+    2.55,
+    0.0,
+    1.45
+   ],
+   "use": {
+    "facing": [
+     0,
+     0.0,
+     1
+    ]
+   },
+   "actions": [
+    {
+     "id": "snack",
+     "label": "Grab a snack",
+     "anim": "Eat",
+     "minutes": 15,
+     "effects": {
+      "hunger": 110.0
+     },
+     "pose": "stand",
+     "coins": 0
+    },
+    {
+     "id": "meal",
+     "label": "Cook a warm meal",
+     "anim": "Eat",
+     "minutes": 45,
+     "effects": {
+      "hunger": 95.0,
+      "comfort": 6.0
+     },
+     "pose": "stand",
+     "coins": -12
+    }
+   ],
+   "meshes": [
+    "FURN_fridge"
+   ]
+  },
+  {
+   "id": "records",
+   "label": "Record player",
+   "focus": [
+    -0.3,
+    0.8,
+    2.27
+   ],
+   "stand": [
+    -0.1,
+    0.0,
+    1.55
+   ],
+   "use": {
+    "facing": [
+     0,
+     0.0,
+     -1
+    ]
+   },
+   "actions": [
+    {
+     "id": "dance",
+     "label": "Dance",
+     "anim": "Dance",
+     "minutes": 30,
+     "effects": {
+      "fun": 26.0,
+      "energy": -6.0
+     },
+     "pose": "stand",
+     "coins": 0
+    },
+    {
+     "id": "listen",
+     "label": "Listen to music",
+     "anim": "Idle",
+     "minutes": 30,
+     "effects": {
+      "fun": 12.0,
+      "comfort": 5.0
+     },
+     "pose": "stand",
+     "coins": 0
+    }
+   ],
+   "meshes": [
+    "FURN_sideboard"
+   ]
+  }
+ ],
+ "footprints": [
+  {
+   "name": "bed",
+   "min": [
+    -0.1,
+    -2.45
+   ],
+   "max": [
+    1.5,
+    -0.35
+   ]
+  },
+  {
+   "name": "nightstand",
+   "min": [
+    1.65,
+    -2.45
+   ],
+   "max": [
+    2.15,
+    -2.05
+   ]
+  },
+  {
+   "name": "dresser",
+   "min": [
+    -1.9,
+    -2.45
+   ],
+   "max": [
+    -0.7,
+    -2.02
+   ]
+  },
+  {
+   "name": "bookshelf",
+   "min": [
+    -2.98,
+    -1.9
+   ],
+   "max": [
+    -2.5500000000000003,
+    -0.3
+   ]
+  },
+  {
+   "name": "sofa",
+   "min": [
+    -2.95,
+    -0.0
+   ],
+   "max": [
+    -2.1,
+    2.0
+   ]
+  },
+  {
+   "name": "coffeetable",
+   "min": [
+    -1.73,
+    0.5
+   ],
+   "max": [
+    -1.0699999999999998,
+    1.5
+   ]
+  },
+  {
+   "name": "floorlamp",
+   "min": [
+    -2.9200000000000004,
+    2.0
+   ],
+   "max": [
+    -2.47,
+    2.45
+   ]
+  },
+  {
+   "name": "bigplant",
+   "min": [
+    -2.8499999999999996,
+    -2.4499999999999997
+   ],
+   "max": [
+    -2.25,
+    -1.8499999999999999
+   ]
+  },
+  {
+   "name": "desk",
+   "min": [
+    2.35,
+    -0.6
+   ],
+   "max": [
+    2.95,
+    0.6
+   ]
+  },
+  {
+   "name": "kitchen",
+   "min": [
+    1.0,
+    1.88
+   ],
+   "max": [
+    2.95,
+    2.5
+   ]
+  },
+  {
+   "name": "sideboard",
+   "min": [
+    -0.8,
+    2.06
+   ],
+   "max": [
+    0.6,
+    2.48
+   ]
+  }
+ ],
+ "walls": [
+  {
+   "name": "WALL_N",
+   "center": [
+    0,
+    1.5,
+    -2.5
+   ],
+   "outward": [
+    0,
+    0,
+    -1
+   ]
+  },
+  {
+   "name": "WALL_S",
+   "center": [
+    0,
+    1.5,
+    2.5
+   ],
+   "outward": [
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "name": "WALL_E",
+   "center": [
+    3.0,
+    1.5,
+    0
+   ],
+   "outward": [
+    1,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "WALL_W",
+   "center": [
+    -3.0,
+    1.5,
+    0
+   ],
+   "outward": [
+    -1,
+    0,
+    0
+   ]
+  }
+ ],
+ "room": {
+  "min": [
+   -3.0,
+   -2.5
+  ],
+  "max": [
+   3.0,
+   2.5
+  ],
+  "wall_height": 3.0
+ },
+ "lamps": [
+  {
+   "pos": [
+    1.98,
+    0.8,
+    -2.27
+   ],
+   "color": [
+    1.0,
+    0.78,
+    0.5
+   ],
+   "energy": 1.6,
+   "range": 4.0
+  },
+  {
+   "pos": [
+    -2.72,
+    1.4,
+    2.25
+   ],
+   "color": [
+    1.0,
+    0.8,
+    0.55
+   ],
+   "energy": 2.2,
+   "range": 5.0
+  }
+ ],
+ "spawn": [
+  0.2,
+  0.0,
+  0.6
+ ],
+ "window": {
+  "center": [
+   3.0,
+   1.65,
+   -0.5
+  ],
+  "size": [
+   3.0,
+   2.0
+  ]
+ }
+}
