@@ -354,3 +354,65 @@ def clear_scene():
                  bpy.data.armatures, bpy.data.actions):
         for b in list(coll):
             coll.remove(b)
+
+
+# ------------------------------------------------------------------ drawn (toon) look for previews
+def toonify(materials=None, light=(0.42, -0.62, 0.62), shadow=(0.76, 0.62, 0.64), edge=0.035, ao_dist=0.05, cut=0.12, use_ao=False):
+    """Swap each material's lighting for flat drawn shading: the texture colour, and a hard-edged
+    shadow tone where the surface turns away from the light or sits in a crease. Mirrors the
+    game's toon shader so previews match what the iPhone draws."""
+    L = Vector(light).normalized()
+    for m in materials or bpy.data.materials:
+        if not m.use_nodes or "Principled BSDF" not in m.node_tree.nodes:
+            continue
+        nt = m.node_tree
+        b = nt.nodes["Principled BSDF"]
+        col_link = b.inputs["Base Color"].links
+        alpha_link = b.inputs["Alpha"].links
+        geo = nt.nodes.new("ShaderNodeNewGeometry")
+        dot = nt.nodes.new("ShaderNodeVectorMath")
+        dot.operation = "DOT_PRODUCT"
+        dot.inputs[1].default_value = L
+        nt.links.new(geo.outputs["Normal"], dot.inputs[0])
+        lit = nt.nodes.new("ShaderNodeMapRange")
+        lit.inputs["From Min"].default_value = cut - edge
+        lit.inputs["From Max"].default_value = cut + edge
+        nt.links.new(dot.outputs["Value"], lit.inputs["Value"])
+        ao = nt.nodes.new("ShaderNodeAmbientOcclusion")
+        ao.inputs["Distance"].default_value = ao_dist
+        aor = nt.nodes.new("ShaderNodeMapRange")
+        aor.inputs["From Min"].default_value = 0.55
+        aor.inputs["From Max"].default_value = 0.7
+        nt.links.new(ao.outputs["AO"], aor.inputs["Value"])
+        mn = nt.nodes.new("ShaderNodeMath")
+        mn.operation = "MINIMUM"
+        nt.links.new(lit.outputs["Result"], mn.inputs[0])
+        if use_ao:
+            nt.links.new(aor.outputs["Result"], mn.inputs[1])
+        else:
+            mn.inputs[1].default_value = 1.0
+        mix = nt.nodes.new("ShaderNodeMix")
+        mix.data_type = "RGBA"
+        mix.blend_type = "MULTIPLY"
+        mix.inputs["B"].default_value = (*shadow, 1)
+        inv = nt.nodes.new("ShaderNodeMath")
+        inv.operation = "SUBTRACT"
+        inv.inputs[0].default_value = 1.0
+        nt.links.new(mn.outputs["Value"], inv.inputs[1])
+        nt.links.new(inv.outputs["Value"], mix.inputs["Factor"])
+        if col_link:
+            nt.links.new(col_link[0].from_socket, mix.inputs["A"])
+        else:
+            mix.inputs["A"].default_value = b.inputs["Base Color"].default_value
+        em = nt.nodes.new("ShaderNodeEmission")
+        nt.links.new(mix.outputs["Result"], em.inputs["Color"])
+        out = nt.nodes["Material Output"]
+        if alpha_link:
+            tr = nt.nodes.new("ShaderNodeBsdfTransparent")
+            ms = nt.nodes.new("ShaderNodeMixShader")
+            nt.links.new(alpha_link[0].from_socket, ms.inputs["Fac"])
+            nt.links.new(tr.outputs[0], ms.inputs[1])
+            nt.links.new(em.outputs[0], ms.inputs[2])
+            nt.links.new(ms.outputs[0], out.inputs["Surface"])
+        else:
+            nt.links.new(em.outputs[0], out.inputs["Surface"])

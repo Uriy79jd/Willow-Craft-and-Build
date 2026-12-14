@@ -48,6 +48,28 @@ func focus_on(p: Vector3) -> void:
 	_target_goal = Vector3(p.x, 0.9, p.z)
 
 
+## Close three-quarter view of someone facing `facing_yaw`, nudged left so a panel fits on the right.
+## Returns the old view so it can be put back.
+func frame_person(p: Vector3, facing_yaw: float) -> Array:
+	var old := [_yaw_goal, _pitch_goal, _dist_goal, _target_goal]
+	# keep the dollhouse side of the room: turn toward her front only as far as the open side allows
+	var want := facing_yaw + 0.45
+	var d := wrapf(want - _yaw_goal, -PI, PI)
+	_yaw_goal += clampf(d, -0.6, 0.6)
+	_pitch_goal = deg_to_rad(22.0)
+	_dist_goal = 3.4
+	var right := Vector3(cos(_yaw_goal), 0.0, -sin(_yaw_goal))
+	_target_goal = Vector3(p.x, 0.98, p.z) + right * 0.5
+	return old
+
+
+func restore_view(old: Array) -> void:
+	_yaw_goal = old[0]
+	_pitch_goal = old[1]
+	_dist_goal = old[2]
+	_target_goal = old[3]
+
+
 func _process(delta: float) -> void:
 	var t := 1.0 - exp(-12.0 * delta)
 	yaw = lerp_angle(yaw, _yaw_goal, t)

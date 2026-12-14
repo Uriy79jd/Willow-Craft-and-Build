@@ -5,6 +5,11 @@ extends CanvasLayer
 
 signal action_chosen(item: Dictionary, action: Dictionary)
 signal cancel_pressed
+signal outfit_pressed
+signal hair_pressed
+signal body_changed(id: String, value: float)
+signal body_reset
+signal body_editor_toggled(open: bool)
 
 const INK := Color("3b2418")
 const PAPER := Color(0.97, 0.93, 0.86, 0.94)
@@ -21,6 +26,13 @@ var menu: PanelContainer
 var menu_box: VBoxContainer
 var bars := {}
 var speed_buttons: Array[Button] = []
+var outfit_button: Button
+var hair_button: Button
+var body_button: Button
+var body_panel: PanelContainer
+var details: VBoxContainer
+var open_mark: Label
+var body_sliders := {}
 var _panels: Array[Control] = []
 
 
@@ -34,6 +46,7 @@ func _ready() -> void:
 	_build_needs()
 	_build_status()
 	_build_menu()
+	_build_body_editor()
 	_apply_safe_area()
 	get_viewport().size_changed.connect(_apply_safe_area)
 	Game.time_changed.connect(_on_time)
@@ -105,6 +118,53 @@ func _build_top() -> void:
 	coin_label = Label.new()
 	coin_label.add_theme_color_override("font_color", Color("8a5a12"))
 	v.add_child(coin_label)
+	# Juniper: her name and mood always show here; tapping the box opens her wardrobe and body buttons
+	var who := HBoxContainer.new()
+	who.add_theme_constant_override("separation", 10)
+	who.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var title := Label.new()
+	title.text = "Juniper"
+	title.add_theme_font_size_override("font_size", 22)
+	who.add_child(title)
+	mood_label = Label.new()
+	mood_label.add_theme_font_size_override("font_size", 18)
+	mood_label.add_theme_color_override("font_color", INK.lightened(0.25))
+	mood_label.size_flags_vertical = Control.SIZE_SHRINK_END
+	who.add_child(mood_label)
+	open_mark = Label.new()
+	open_mark.text = "▾"
+	open_mark.add_theme_font_size_override("font_size", 20)
+	open_mark.add_theme_color_override("font_color", ACCENT)
+	who.add_child(open_mark)
+	v.add_child(who)
+	details = VBoxContainer.new()
+	details.add_theme_constant_override("separation", 8)
+	var look := HBoxContainer.new()
+	look.add_theme_constant_override("separation", 8)
+	outfit_button = Button.new()
+	outfit_button.custom_minimum_size = Vector2(150, 46)
+	outfit_button.add_theme_font_size_override("font_size", 19)
+	outfit_button.pressed.connect(func(): outfit_pressed.emit())
+	look.add_child(outfit_button)
+	hair_button = Button.new()
+	hair_button.custom_minimum_size = Vector2(150, 46)
+	hair_button.add_theme_font_size_override("font_size", 19)
+	hair_button.pressed.connect(func(): hair_pressed.emit())
+	look.add_child(hair_button)
+	details.add_child(look)
+	body_button = Button.new()
+	body_button.text = "Edit body"
+	body_button.custom_minimum_size = Vector2(0, 46)
+	body_button.add_theme_font_size_override("font_size", 19)
+	body_button.pressed.connect(func(): show_body_editor(not body_panel.visible))
+	details.add_child(body_button)
+	details.visible = false
+	v.add_child(details)
+	for c in [v, clock_label, coin_label]:
+		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.gui_input.connect(func(e: InputEvent):
+		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+			toggle_details())
 
 	var sp := _panel()
 	sp.name = "Speed"
@@ -128,14 +188,6 @@ func _build_needs() -> void:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 6)
 	p.add_child(v)
-	var title := Label.new()
-	title.text = "Juniper"
-	title.add_theme_font_size_override("font_size", 28)
-	v.add_child(title)
-	mood_label = Label.new()
-	mood_label.add_theme_font_size_override("font_size", 20)
-	mood_label.add_theme_color_override("font_color", INK.lightened(0.25))
-	v.add_child(mood_label)
 	for n in Game.NEED_NAMES:
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 10)
@@ -187,6 +239,103 @@ func _build_menu() -> void:
 	menu.visible = false
 
 
+## Body editor: a slider for each part of her body, beside her on the right of the screen.
+func _build_body_editor() -> void:
+	body_panel = _panel()
+	body_panel.name = "Body"
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 0)
+	body_panel.add_child(v)
+	var title := Label.new()
+	title.text = "Body"
+	title.add_theme_font_size_override("font_size", 26)
+	v.add_child(title)
+	var knob := _slider_knob()
+	for s in Juniper.BODY_SLIDERS:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 12)
+		var l := Label.new()
+		l.text = s[1]
+		l.custom_minimum_size = Vector2(120, 0)
+		l.add_theme_font_size_override("font_size", 18)
+		row.add_child(l)
+		var sl := HSlider.new()
+		sl.min_value = s[2]
+		sl.max_value = s[3]
+		sl.step = 0.01
+		sl.value = 0.0
+		sl.custom_minimum_size = Vector2(230, 36)
+		sl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		sl.add_theme_icon_override("grabber", knob)
+		sl.add_theme_icon_override("grabber_highlight", knob)
+		var track := StyleBoxFlat.new()
+		track.bg_color = Color(0.45, 0.3, 0.2, 0.18)
+		track.set_corner_radius_all(6)
+		track.content_margin_top = 5
+		track.content_margin_bottom = 5
+		var fill := track.duplicate() as StyleBoxFlat
+		fill.bg_color = ACCENT.lightened(0.15)
+		sl.add_theme_stylebox_override("slider", track)
+		sl.add_theme_stylebox_override("grabber_area", fill)
+		sl.add_theme_stylebox_override("grabber_area_highlight", fill)
+		var id: String = s[0]
+		sl.value_changed.connect(func(x): body_changed.emit(id, x))
+		row.add_child(sl)
+		v.add_child(row)
+		body_sliders[id] = sl
+	var btns := HBoxContainer.new()
+	btns.add_theme_constant_override("separation", 10)
+	btns.alignment = BoxContainer.ALIGNMENT_END
+	var reset := Button.new()
+	reset.text = "Reset"
+	reset.pressed.connect(func():
+		for k in body_sliders:
+			body_sliders[k].set_value_no_signal(0.0)
+		body_reset.emit())
+	btns.add_child(reset)
+	var done := Button.new()
+	done.text = "Done"
+	done.pressed.connect(func(): show_body_editor(false))
+	btns.add_child(done)
+	v.add_child(btns)
+	body_panel.visible = false
+
+
+func _slider_knob() -> ImageTexture:
+	var n := 30
+	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	var c := Vector2(n, n) * 0.5 - Vector2(0.5, 0.5)
+	for y in n:
+		for x in n:
+			var d := Vector2(x, y).distance_to(c)
+			var col := Color(0, 0, 0, 0)
+			if d < 13.5:
+				col = INK.lightened(0.1) if d > 11.5 else Color(1, 0.98, 0.94)
+				col.a = clampf(13.5 - d, 0.0, 1.0)
+			img.set_pixel(x, y, col)
+	return ImageTexture.create_from_image(img)
+
+
+## Open or close Juniper's wardrobe and body buttons in the top box.
+func toggle_details(open := -1) -> void:
+	details.visible = (not details.visible) if open < 0 else open == 1
+	open_mark.text = "▴" if details.visible else "▾"
+	if not details.visible and body_panel.visible:
+		show_body_editor(false)
+	(root.get_node("TopLeft") as Control).reset_size()
+	_apply_safe_area()
+
+
+func show_body_editor(open: bool) -> void:
+	if open and not details.visible:
+		details.visible = true
+		open_mark.text = "▴"
+	body_panel.visible = open
+	body_button.text = "Done" if open else "Edit body"
+	_apply_safe_area()
+	body_editor_toggled.emit(open)
+
+
 func _apply_safe_area() -> void:
 	var vp := get_viewport().get_visible_rect().size
 	var margin := Vector2(24, 16)
@@ -197,6 +346,7 @@ func _apply_safe_area() -> void:
 		margin.x = maxf(margin.x, safe.position.x * scale + 8)
 		margin.y = maxf(margin.y, safe.position.y * scale + 6)
 	var tl := root.get_node("TopLeft") as Control
+	tl.reset_size()
 	tl.position = margin
 	var sp := root.get_node("Speed") as Control
 	sp.reset_size()
@@ -204,6 +354,10 @@ func _apply_safe_area() -> void:
 	var nd := root.get_node("Needs") as Control
 	nd.reset_size()
 	nd.position = Vector2(margin.x, vp.y - margin.y - nd.get_combined_minimum_size().y)
+	if body_panel:
+		body_panel.reset_size()
+		var bs := body_panel.get_combined_minimum_size()
+		body_panel.position = Vector2(vp.x - margin.x - bs.x, clampf((vp.y - bs.y) * 0.5 + 40, margin.y + 84, vp.y - margin.y - bs.y))
 	_place_status()
 
 
@@ -215,6 +369,12 @@ func _place_status() -> void:
 
 
 # ------------------------------------------------------------------ updates
+## Show which outfit and hairstyle she has on.
+func set_look(outfit: String, hair: String) -> void:
+	outfit_button.text = "Outfit: " + outfit
+	hair_button.text = "Hair: " + hair
+
+
 func _on_time() -> void:
 	clock_label.text = Game.clock_text()
 	for i in speed_buttons.size():

@@ -23,7 +23,7 @@ func _process(_delta: float) -> void:
 			main.rig._pitch_goal = deg_to_rad(float(p[1]))
 			main.rig._dist_goal = float(p[2])
 			if p.size() >= 5:
-				main.rig._target_goal = Vector3(float(p[3]), 0.9, float(p[4]))
+				main.rig._target_goal = Vector3(float(p[3]), float(p[5]) if p.size() >= 6 else 0.9, float(p[4]))
 		var speed := OS.get_environment("LIFESIM_SPEED")
 		if speed != "":
 			Game.set_speed(int(speed))
@@ -35,14 +35,37 @@ func _process(_delta: float) -> void:
 					if parts.size() > 1:
 						for a in pk.item.actions:
 							if a.id == parts[1]:
-								main.juniper.use(pk.item, a)
+								var tp := OS.get_environment("LIFESIM_TAP").split(",")
+								var tap := Vector3(float(tp[0]), 0.5, float(tp[1])) if tp.size() == 2 else Vector3.INF
+								main.juniper._tap = tap
+								if OS.get_environment("LIFESIM_NEAR") == "1":
+									var sq: Dictionary = main.juniper._seq_for(pk.item, a)
+									var st: Array = sq.anchor if not sq.is_empty() else pk.item.stand
+									main.juniper.position = Vector3(st[0], 0.0, st[2]) + Vector3(0.05, 0, 0.05)
+								main.juniper.use(pk.item, a, tap)
 					else:
 						main.ui.show_menu(pk.item, Vector2(700, 300))
+		var look := OS.get_environment("LIFESIM_OUTFIT")
+		if look != "":
+			main.juniper.set_outfit(look)
+			main.ui.set_look(main.juniper.outfit, main.juniper.hair)
+		if OS.get_environment("LIFESIM_UI_OPEN") == "1":
+			main.ui.toggle_details(1)
+		if OS.get_environment("LIFESIM_EDITOR") == "1":
+			main.ui.show_body_editor(true)
+		for item in OS.get_environment("LIFESIM_BODY").split(",", false):
+			var kv := item.split("=")
+			main.ui.body_sliders[kv[0]].value = float(kv[1])
 		var hour := OS.get_environment("LIFESIM_HOUR")
 		if hour != "":
 			Game.minutes = float(hour) * 60.0
-	if frames == int(OS.get_environment("LIFESIM_FRAMES") if OS.has_environment("LIFESIM_FRAMES") else "240"):
+	var want := (OS.get_environment("LIFESIM_FRAMES") if OS.has_environment("LIFESIM_FRAMES") else "240").split(" ", false)
+	if str(frames) in want:
 		var img := get_viewport().get_texture().get_image()
-		img.save_png(OS.get_environment("LIFESIM_SHOT"))
-		print("saved ", OS.get_environment("LIFESIM_SHOT"))
-		get_tree().quit()
+		var out := OS.get_environment("LIFESIM_SHOT")
+		if want.size() > 1:
+			out = out.replace("%F", str(frames))
+		img.save_png(out)
+		print("saved ", out)
+		if str(frames) == want[want.size() - 1]:
+			get_tree().quit()

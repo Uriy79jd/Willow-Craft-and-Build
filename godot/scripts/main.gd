@@ -32,13 +32,28 @@ func _ready() -> void:
 	juniper = Juniper.new()
 	add_child(juniper)
 	var sp: Array = layout.spawn
+	juniper.room = room
 	juniper.setup(load("res://assets/character.glb"), nav, Vector3(sp[0], 0.0, sp[2]))
+	# furniture that an interaction moves starts as it is when nobody uses it (no record on, arm at rest)
+	for it in layout.interactables:
+		for a in it.actions:
+			var sq = a.get("seq", it.get("seq"))
+			if typeof(sq) == TYPE_DICTIONARY and not sq.is_empty():
+				juniper._set_props(sq, 0.0)
+	notes = MusicNotes.new()
+	add_child(notes)
 	rig = CameraRig.new()
 	add_child(rig)
 	ui = GameUI.new()
 	add_child(ui)
-	ui.action_chosen.connect(func(item, action): juniper.use(item, action))
+	ui.action_chosen.connect(func(item, action): juniper.use(item, action, _menu_hit))
 	ui.cancel_pressed.connect(juniper.cancel)
+	ui.outfit_pressed.connect(func(): ui.set_look(juniper.next_outfit(), juniper.hair))
+	ui.hair_pressed.connect(func(): ui.set_look(juniper.outfit, juniper.next_hair()))
+	ui.set_look(juniper.outfit, juniper.hair)
+	ui.body_changed.connect(juniper.set_body)
+	ui.body_reset.connect(juniper.reset_body)
+	ui.body_editor_toggled.connect(_on_body_editor)
 	_collect_walls()
 	_collect_picks()
 	_make_marker()
@@ -134,6 +149,13 @@ func _collect_picks() -> void:
 			found = true
 		if found:
 			picks.append({"item": item, "aabb": box})
+		# remember where the furniture stood when the room was built: every spot the interaction
+		# uses is measured from it, so the builder can move or turn the piece and she follows
+		if item.meshes.size() > 0:
+			var owner_ := room.find_child(String(item.meshes[0]), true, false) as Node3D
+			if owner_ != null:
+				item["owner"] = owner_
+				item["home"] = owner_.global_transform
 
 
 func _make_marker() -> void:
@@ -152,6 +174,11 @@ func _make_marker() -> void:
 
 
 func _process(delta: float) -> void:
+	# music notes drift out of the speakers while a record plays
+	var fx := juniper.active_fx()
+	var on := String(fx.get("kind", "")) == "notes"
+	if on != notes.playing:
+		notes.set_playing(on, fx.get("at", []))
 	# cut away the walls between the camera and the room
 	var vd := rig.view_dir()
 	for w in walls:
@@ -233,6 +260,10 @@ func _touch_spread() -> float:
 	return (pts[0] as Vector2).distance_to(pts[1])
 
 
+var notes: MusicNotes
+var _menu_hit := Vector3.INF   # where the furniture under the open menu was tapped
+
+
 func _tap(pos: Vector2) -> void:
 	if ui.is_over_ui(pos):
 		return
@@ -255,6 +286,7 @@ func _tap(pos: Vector2) -> void:
 		floor_hit = from + dir * t
 		floor_d = t
 	if best != null and best_d <= floor_d + 0.05:
+		_menu_hit = (best.aabb as AABB).intersects_ray(from, dir)
 		ui.show_menu(best.item, pos)
 		return
 	var r: Dictionary = layout.room
@@ -264,3 +296,16 @@ func _tap(pos: Vector2) -> void:
 		(marker.material_override as StandardMaterial3D).albedo_color.a = 0.9
 		marker.scale = Vector3.ONE
 		marker.visible = true
+
+
+var _view_before := []
+
+
+## Opening the body editor brings the camera close to Juniper; closing it puts the view back.
+func _on_body_editor(open: bool) -> void:
+	if open:
+		juniper.cancel()
+		_view_before = rig.frame_person(juniper.global_position, juniper.global_rotation.y)
+	elif not _view_before.is_empty():
+		rig.restore_view(_view_before)
+		_view_before = []

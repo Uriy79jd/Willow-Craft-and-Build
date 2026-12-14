@@ -9,9 +9,9 @@
     -1.4
    ],
    "stand": [
-    1.75,
+    1.78,
     0.0,
-    -1.0
+    -1.55
    ],
    "use": {
     "lie_feet": [
@@ -52,8 +52,126 @@
     }
    ],
    "meshes": [
-    "FURN_bed"
-   ]
+    "FURN_bed",
+    "FURN_bed_duvet"
+   ],
+   "seq": {
+    "anchor": [
+     1.78,
+     0.0,
+     -1.55
+    ],
+    "anchor_dir": [
+     0.0,
+     0.0,
+     -1.0
+    ],
+    "enter": "BedGetIn",
+    "loop": "SleepLoop",
+    "exit": "reverse",
+    "props": [
+     {
+      "node": "FURN_bed_duvet",
+      "kind": "fold",
+      "keys": [
+       [
+        0,
+        0.0
+       ],
+       [
+        26,
+        0.0
+       ],
+       [
+        44,
+        70.0
+       ],
+       [
+        49,
+        125.0
+       ],
+       [
+        56,
+        180.0
+       ],
+       [
+        150,
+        180.0
+       ],
+       [
+        176,
+        0.0
+       ]
+      ],
+      "step": 15
+     },
+     {
+      "node": "FURN_bed_duvet",
+      "kind": "blend",
+      "shape": "Legs",
+      "keys": [
+       [
+        0,
+        0.0
+       ],
+       [
+        86,
+        0.0
+       ],
+       [
+        108,
+        1.0
+       ]
+      ]
+     },
+     {
+      "node": "FURN_bed_duvet",
+      "kind": "blend",
+      "shape": "Torso",
+      "keys": [
+       [
+        0,
+        0.0
+       ],
+       [
+        162,
+        0.0
+       ],
+       [
+        180,
+        1.0
+       ]
+      ]
+     }
+    ],
+    "fx": null,
+    "spots": [
+     {
+      "offset": [
+       0.0,
+       0.0,
+       -0.0
+      ],
+      "mirror": false,
+      "at": [
+       1.1,
+       -1.4
+      ]
+     },
+     {
+      "offset": [
+       -2.16,
+       0.0,
+       -2.645237086158283e-16
+      ],
+      "mirror": true,
+      "at": [
+       0.3,
+       -1.4
+      ]
+     }
+    ]
+   }
   },
   {
    "id": "bookshelf",
@@ -64,9 +182,9 @@
     -1.1
    ],
    "stand": [
-    -2.25,
+    -2.2,
     0.0,
-    -1.1
+    -0.88
    ],
    "use": {
     "facing": [
@@ -86,7 +204,44 @@
       "comfort": 4.0
      },
      "pose": "stand",
-     "coins": 0
+     "coins": 0,
+     "seq": {
+      "anchor": [
+       -2.2,
+       0.0,
+       -0.88
+      ],
+      "anchor_dir": [
+       -1.0,
+       0.0,
+       -0.0
+      ],
+      "enter": "ShelfRead",
+      "loop": "ReadStand",
+      "exit": "reverse",
+      "props": [
+       {
+        "node": "FURN_shelfbook",
+        "kind": "visible",
+        "keys": [
+         [
+          0,
+          1
+         ],
+         [
+          15,
+          1
+         ],
+         [
+          16,
+          0
+         ]
+        ]
+       }
+      ],
+      "fx": null,
+      "spots": []
+     }
     },
     {
      "id": "browse",
@@ -101,7 +256,8 @@
     }
    ],
    "meshes": [
-    "FURN_bookshelf"
+    "FURN_bookshelf",
+    "FURN_shelfbook"
    ]
   },
   {
@@ -113,9 +269,9 @@
     1.0
    ],
    "stand": [
-    -1.9,
+    -1.8,
     0.0,
-    0.05
+    0.75
    ],
    "use": {
     "sit_root": [
@@ -150,7 +306,62 @@
       "fun": 2.0
      },
      "pose": "sit",
-     "coins": 0
+     "coins": 0,
+     "seq": {
+      "anchor": [
+       -1.8,
+       0.0,
+       0.75
+      ],
+      "anchor_dir": [
+       -1.0,
+       0.0,
+       -0.0
+      ],
+      "enter": "SofaSitDown",
+      "loop": "SofaSit",
+      "exit": "reverse",
+      "props": [],
+      "fx": null,
+      "spots": [
+       {
+        "offset": [
+         0.0,
+         0.0,
+         0.6
+        ],
+        "mirror": false,
+        "at": [
+         -2.5,
+         1.35
+        ]
+       },
+       {
+        "offset": [
+         0.0,
+         0.0,
+         0.25
+        ],
+        "mirror": false,
+        "at": [
+         -2.5,
+         1.0
+        ]
+       },
+       {
+        "offset": [
+         0.0,
+         0.0,
+         -0.04
+        ],
+        "mirror": false,
+        "at": [
+         -2.5,
+         0.71
+        ]
+       }
+      ]
+     }
     },
     {
      "id": "nap",
@@ -162,7 +373,50 @@
       "comfort": 6.0
      },
      "pose": "lie",
-     "coins": 0
+     "coins": 0,
+     "seq": {
+      "anchor": [
+       -1.8,
+       0.0,
+       0.75
+      ],
+      "anchor_dir": [
+       -1.0,
+       0.0,
+       -0.0
+      ],
+      "enter": "SofaLieDown",
+      "loop": "SofaNap",
+      "exit": "reverse",
+      "props": [],
+      "fx": null,
+      "spots": [
+       {
+        "offset": [
+         0.0,
+         0.0,
+         -0.0
+        ],
+        "mirror": false,
+        "at": [
+         -2.5,
+         1.5
+        ]
+       },
+       {
+        "offset": [
+         3.0616169978683824e-17,
+         0.0,
+         0.4999999999999999
+        ],
+        "mirror": true,
+        "at": [
+         -2.5,
+         0.5
+        ]
+       }
+      ]
+     }
     }
    ],
    "meshes": [
@@ -178,9 +432,9 @@
     -2.15
    ],
    "stand": [
-    -2.05,
+    -2.02,
     0.0,
-    -1.7
+    -1.72
    ],
    "use": {
     "facing": [
@@ -193,18 +447,56 @@
     {
      "id": "water",
      "label": "Water the plant",
-     "anim": "Water",
+     "anim": "WaterPour",
      "minutes": 10,
      "effects": {
       "fun": 10.0,
       "comfort": 6.0
      },
      "pose": "stand",
-     "coins": 0
+     "coins": 0,
+     "seq": {
+      "anchor": [
+       -2.02,
+       0.0,
+       -1.72
+      ],
+      "anchor_dir": [
+       -0.7371541402007413,
+       0.0,
+       -0.6757246285173463
+      ],
+      "enter": "WaterPick",
+      "loop": "WaterPour",
+      "exit": "reverse",
+      "props": [
+       {
+        "node": "FURN_wateringcan",
+        "kind": "visible",
+        "keys": [
+         [
+          0,
+          1
+         ],
+         [
+          37,
+          1
+         ],
+         [
+          38,
+          0
+         ]
+        ]
+       }
+      ],
+      "fx": null,
+      "spots": []
+     }
     }
    ],
    "meshes": [
-    "FURN_bigplant"
+    "FURN_bigplant",
+    "FURN_wateringcan"
    ]
   },
   {
@@ -216,9 +508,9 @@
     -0.0
    ],
    "stand": [
-    1.75,
+    1.92,
     0.0,
-    0.35
+    0.52
    ],
    "use": {
     "sit_root": [
@@ -260,7 +552,57 @@
    "meshes": [
     "FURN_desk",
     "FURN_chair"
-   ]
+   ],
+   "seq": {
+    "anchor": [
+     1.92,
+     0.0,
+     0.52
+    ],
+    "anchor_dir": [
+     0.0,
+     0.0,
+     -1.0
+    ],
+    "enter": "DeskSitDown",
+    "loop": "DeskType",
+    "exit": "reverse",
+    "props": [
+     {
+      "node": "FURN_chair",
+      "kind": "slide",
+      "dir": [
+       1.0,
+       0.0,
+       -0.0
+      ],
+      "keys": [
+       [
+        0,
+        0.0
+       ],
+       [
+        18,
+        0.0
+       ],
+       [
+        40,
+        -0.3
+       ],
+       [
+        84,
+        -0.3
+       ],
+       [
+        104,
+        0.04
+       ]
+      ]
+     }
+    ],
+    "fx": null,
+    "spots": []
+   }
   },
   {
    "id": "window",
@@ -307,9 +649,9 @@
     2.18
    ],
    "stand": [
-    2.55,
+    2.3,
     0.0,
-    1.45
+    1.38
    ],
    "use": {
     "facing": [
@@ -344,33 +686,111 @@
     }
    ],
    "meshes": [
-    "FURN_fridge"
-   ]
+    "FURN_fridge",
+    "FURN_fridge_door",
+    "FURN_fridge_apple"
+   ],
+   "seq": {
+    "anchor": [
+     2.3,
+     0.0,
+     1.38
+    ],
+    "anchor_dir": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "enter": "FridgeGrab",
+    "loop": "Eat",
+    "exit": null,
+    "props": [
+     {
+      "node": "FURN_fridge_door",
+      "kind": "yaw",
+      "keys": [
+       [
+        0,
+        0.0
+       ],
+       [
+        20,
+        0.0
+       ],
+       [
+        38,
+        40.0
+       ],
+       [
+        48,
+        60.0
+       ],
+       [
+        92,
+        60.0
+       ],
+       [
+        104,
+        22.0
+       ],
+       [
+        110,
+        -1.5
+       ],
+       [
+        114,
+        0.0
+       ]
+      ],
+      "sign": -1
+     },
+     {
+      "node": "FURN_fridge_apple",
+      "kind": "visible",
+      "keys": [
+       [
+        0,
+        1
+       ],
+       [
+        64,
+        1
+       ],
+       [
+        65,
+        0
+       ]
+      ]
+     }
+    ],
+    "fx": null,
+    "spots": []
+   }
   },
   {
    "id": "records",
    "label": "Record player",
    "focus": [
-    -0.3,
+    -0.26,
     0.8,
-    2.27
+    2.285
    ],
    "stand": [
     -0.1,
     0.0,
-    1.55
+    1.9
    ],
    "use": {
     "facing": [
      0,
      0.0,
-     -1
+     1
     ]
    },
    "actions": [
     {
      "id": "dance",
-     "label": "Dance",
+     "label": "Put a record on and dance",
      "anim": "Dance",
      "minutes": 30,
      "effects": {
@@ -378,11 +798,117 @@
       "energy": -6.0
      },
      "pose": "stand",
-     "coins": 0
+     "coins": 0,
+     "seq": {
+      "anchor": [
+       -0.1,
+       0.0,
+       1.9
+      ],
+      "anchor_dir": [
+       0.0,
+       0.0,
+       1.0
+      ],
+      "enter": "RecordsStart",
+      "loop": "RecordsDance",
+      "exit": "reverse",
+      "props": [
+       {
+        "node": "FURN_sleeve",
+        "kind": "visible",
+        "keys": [
+         [
+          0,
+          1
+         ],
+         [
+          30,
+          1
+         ],
+         [
+          31,
+          0
+         ],
+         [
+          130,
+          0
+         ],
+         [
+          131,
+          1
+         ]
+        ]
+       },
+       {
+        "node": "FURN_vinyl",
+        "kind": "visible",
+        "keys": [
+         [
+          0,
+          0
+         ],
+         [
+          206,
+          0
+         ],
+         [
+          207,
+          1
+         ]
+        ]
+       },
+       {
+        "node": "FURN_tonearm",
+        "kind": "yaw",
+        "keys": [
+         [
+          0,
+          0.0
+         ],
+         [
+          236,
+          0.0
+         ],
+         [
+          270,
+          -25.5
+         ]
+        ]
+       },
+       {
+        "node": "FURN_platter",
+        "kind": "spin",
+        "rate": -200.0,
+        "keys": [
+         [
+          0,
+          0.0
+         ]
+        ]
+       }
+      ],
+      "fx": {
+       "kind": "notes",
+       "at": [
+        [
+         -0.695,
+         0.8560000000000001,
+         2.27
+        ],
+        [
+         0.495,
+         0.8560000000000001,
+         2.27
+        ]
+       ]
+      },
+      "spots": []
+     }
     },
     {
      "id": "listen",
-     "label": "Listen to music",
+     "label": "Put a record on and listen",
      "anim": "Idle",
      "minutes": 30,
      "effects": {
@@ -390,11 +916,120 @@
       "comfort": 5.0
      },
      "pose": "stand",
-     "coins": 0
+     "coins": 0,
+     "seq": {
+      "anchor": [
+       -0.1,
+       0.0,
+       1.9
+      ],
+      "anchor_dir": [
+       0.0,
+       0.0,
+       1.0
+      ],
+      "enter": "RecordsStart",
+      "loop": "RecordsListen",
+      "exit": "reverse",
+      "props": [
+       {
+        "node": "FURN_sleeve",
+        "kind": "visible",
+        "keys": [
+         [
+          0,
+          1
+         ],
+         [
+          30,
+          1
+         ],
+         [
+          31,
+          0
+         ],
+         [
+          130,
+          0
+         ],
+         [
+          131,
+          1
+         ]
+        ]
+       },
+       {
+        "node": "FURN_vinyl",
+        "kind": "visible",
+        "keys": [
+         [
+          0,
+          0
+         ],
+         [
+          206,
+          0
+         ],
+         [
+          207,
+          1
+         ]
+        ]
+       },
+       {
+        "node": "FURN_tonearm",
+        "kind": "yaw",
+        "keys": [
+         [
+          0,
+          0.0
+         ],
+         [
+          236,
+          0.0
+         ],
+         [
+          270,
+          -25.5
+         ]
+        ]
+       },
+       {
+        "node": "FURN_platter",
+        "kind": "spin",
+        "rate": -200.0,
+        "keys": [
+         [
+          0,
+          0.0
+         ]
+        ]
+       }
+      ],
+      "fx": {
+       "kind": "notes",
+       "at": [
+        [
+         -0.695,
+         0.8560000000000001,
+         2.27
+        ],
+        [
+         0.495,
+         0.8560000000000001,
+         2.27
+        ]
+       ]
+      },
+      "spots": []
+     }
     }
    ],
    "meshes": [
-    "FURN_sideboard"
+    "FURN_sideboard",
+    "FURN_platter",
+    "FURN_tonearm",
+    "FURN_sleeve"
    ]
   }
  ],
