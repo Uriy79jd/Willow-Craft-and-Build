@@ -1,56 +1,104 @@
-name: iPhone build
+# Builds an unsigned iPhone app (.ipa) of Life in a Dream on every push to the
+# life-sim branch. Install it with AltStore or Sideloadly, which sign it with your Apple ID.
+# Willow's own workflow lives on main and only runs for main, so the two never mix.
 
-# Builds an unsigned .ipa on every push to main (or by hand from the Actions tab).
-# Install the .ipa from the run's Artifacts with AltStore or Sideloadly.
+name: Life sim iOS build (unsigned IPA)
 
 on:
   push:
-    branches: [main]
-  workflow_dispatch:
+    branches: [life-sim]
 
 env:
   GODOT_VERSION: "4.6.3"
 
 jobs:
-  ios:
-    runs-on: macos-15
-    timeout-minutes: 60
+  export:
+    name: Export Xcode project (Godot)
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - name: Download Godot and its export templates
+      - name: Get Godot
         run: |
-          base="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable"
-          curl -fsSL -o godot.zip "$base/Godot_v${GODOT_VERSION}-stable_macos.universal.zip"
+          curl -fsSL -o godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
           unzip -q godot.zip
-          curl -fsSL -o templates.tpz "$base/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
-          tdir="$HOME/Library/Application Support/Godot/export_templates/${GODOT_VERSION}.stable"
-          mkdir -p "$tdir"
-          unzip -q templates.tpz -d tpl
-          mv tpl/templates/* "$tdir/"
-          echo "GODOT=$PWD/Godot.app/Contents/MacOS/Godot" >> "$GITHUB_ENV"
+          mv "Godot_v${GODOT_VERSION}-stable_linux.x86_64" godot-bin
+          chmod +x godot-bin
+          ./godot-bin --version
+
+      - name: Get the iOS export template
+        run: python3 tools/ci/fetch_ios_template.py "$GODOT_VERSION"
 
       - name: Import assets
-        run: |
-          "$GODOT" --headless --path godot --import || "$GODOT" --headless --path godot --editor --quit-after 600
+        run: ./godot-bin --headless --path godot --import
 
-      - name: Export the Xcode project
+      - name: Export Xcode project
         run: |
           mkdir -p build/ios
-          "$GODOT" --headless --path godot --export-release "iOS" "$GITHUB_WORKSPACE/build/ios/LifeInADream.ipa"
-          ls build/ios
-
-      - name: Build the unsigned app
-        run: |
-          xcodebuild -project build/ios/LifeInADream.xcodeproj -scheme LifeInADream \
-            -configuration Release -sdk iphoneos -destination "generic/platform=iOS" \
-            -archivePath build/LifeInADream.xcarchive archive \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM=""
-          mkdir -p Payload
-          cp -R build/LifeInADream.xcarchive/Products/Applications/*.app Payload/
-          zip -qry LifeInADream.ipa Payload
+          ./godot-bin --headless --path godot --export-release "iOS" "$GITHUB_WORKSPACE/build/ios/LifeInADream.ipa" 2>&1 | grep -vE "^(READ|ADDING|Creating) " | tail -40
+          test -d build/ios/LifeInADream.xcodeproj
+          test -f build/ios/LifeInADream.pck
+          rm -rf build/ios/libgodot_camera.visionos.*
+          tar -czf xcode-project.tgz -C build ios
 
       - uses: actions/upload-artifact@v4
         with:
-          name: LifeInADream-ipa
-          path: LifeInADream.ipa
+          name: lifesim-xcode-project
+          path: xcode-project.tgz
+          retention-days: 3
+
+  build:
+    name: Build unsigned IPA (Xcode)
+    needs: export
+    runs-on: macos-26
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: lifesim-xcode-project
+
+      - name: Unpack
+        run: tar -xzf xcode-project.tgz
+
+      - name: Use the newest Xcode on the runner
+        run: |
+          NEWEST=$(ls -d /Applications/Xcode_*.app | sort -V | tail -n 1)
+          sudo xcode-select -s "$NEWEST"
+          xcodebuild -version
+
+      - name: Build the app without signing
+        run: |
+          set -o pipefail
+          cd ios
+          xcodebuild \
+            -project LifeInADream.xcodeproj \
+            -scheme LifeInADream \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath dd \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGN_ENTITLEMENTS="" \
+            DEVELOPMENT_TEAM="" \
+            build > xcodebuild.log 2>&1 || {
+              grep -E "error:|warning: .*(deployment|SDK)|ld: " xcodebuild.log | sort -u | head -60
+              tail -40 xcodebuild.log
+              exit 1
+            }
+          tail -5 xcodebuild.log
+
+      - name: Package the IPA
+        run: |
+          APP=$(find ios/dd/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -n 1)
+          test -n "$APP"
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          zip -qry LifeInADream-unsigned.ipa Payload
+          ls -lh LifeInADream-unsigned.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LifeInADream-unsigned-ipa
+          path: LifeInADream-unsigned.ipa
+          retention-days: 30
