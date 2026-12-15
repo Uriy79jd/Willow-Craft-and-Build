@@ -524,7 +524,7 @@ def build_bookshelf():
     foot("bookshelf", x0, x1 + 0.05, y0, y1)
     interact("bookshelf", "Bookshelf", G(cx, cy, 1.0), G(*IX.SHELF_ANCHOR.pos),
              [act("read", "Read a book", "Read", 60, {"fun": 14.0, "comfort": 4.0}, seq="shelf_read"),
-              act("browse", "Browse the books", "Idle", 15, {"fun": 6.0})],
+              act("browse", "Browse the books", "Idle", 15, {"fun": 6.0}, seq="shelf_browse")],
              use={"facing": GD(-1, 0)})
 
     # big canvas above sofa on west wall
@@ -681,7 +681,7 @@ def build_desk():
               act("work", "Freelance illustration", "SitType", 120, {"fun": -3.0, "energy": -3.0}, "sit", 90)],
              use={"sit_root": G(2.12, 0.0), "facing": GD(1, 0)}, seq=IX.layout_entry("desk"))
     interact("window", "Window", G(RX, 0.5, 1.6), G(1.9, 0.9),
-             [act("gaze", "Look outside", "Idle", 15, {"comfort": 10.0, "fun": 3.0})],
+             [act("gaze", "Look outside", "Idle", 15, {"comfort": 10.0, "fun": 3.0}, seq="window_gaze")],
              use={"facing": GD(1, 0)})
 
 

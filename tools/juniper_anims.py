@@ -177,7 +177,8 @@ import interaction_anims  # noqa: E402,F401  (registers the furniture interactio
 import furniture_anims  # noqa: E402,F401
 import book_anims  # noqa: E402,F401
 import water_anims  # noqa: E402,F401
-import records_anims  # noqa: E402,F401
+import records_anims  # noqa
+import browse_anims  # noqa: E402,F401
 ALL.update(IX.ANIMS)
 
 

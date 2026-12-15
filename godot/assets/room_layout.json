@@ -252,7 +252,25 @@
       "fun": 6.0
      },
      "pose": "stand",
-     "coins": 0
+     "coins": 0,
+     "seq": {
+      "anchor": [
+       -2.2,
+       0.0,
+       -0.98
+      ],
+      "anchor_dir": [
+       -1.0,
+       0.0,
+       -0.0
+      ],
+      "enter": "ShelfBrowseStart",
+      "loop": "ShelfBrowse",
+      "exit": "reverse",
+      "props": [],
+      "fx": null,
+      "spots": []
+     }
     }
    ],
    "meshes": [
@@ -635,7 +653,25 @@
       "fun": 3.0
      },
      "pose": "stand",
-     "coins": 0
+     "coins": 0,
+     "seq": {
+      "anchor": [
+       2.55,
+       0.0,
+       -1.05
+      ],
+      "anchor_dir": [
+       1.0,
+       0.0,
+       -0.0
+      ],
+      "enter": "WindowStep",
+      "loop": "WindowGaze",
+      "exit": "reverse",
+      "props": [],
+      "fx": null,
+      "spots": []
+     }
     }
    ],
    "meshes": []

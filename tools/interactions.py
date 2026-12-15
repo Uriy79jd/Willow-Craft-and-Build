@@ -213,7 +213,12 @@ REC_PICK, REC_RETURN, REC_PLACE = 30, 130, 206
 REC_ARM0, REC_ARM1, REC_LEN = 236, 270, 310
 REC_FX = {"kind": "notes", "at": [[x, RM.SB["top"] + RM.SPK[2] * 0.6, y] for x, y in RM.SPEAKERS]}
 
-WINDOW_ANCHOR = Anchor((2.48, 1.15), (1.0, 0.0))
+WINDOW_ANCHOR = Anchor((2.55, 1.05), (1.0, 0.0))     # at the east window, facing out
+WINDOW_MULLION = (3.025, 1.25, 0.0)                   # inner face of the steel bar to her left
+WINDOW_GLASS_X = 3.04
+BROWSE_ANCHOR = Anchor((-2.20, 0.98), (-1.0, 0.0))    # bookshelf, eye-level row just left of the divider
+SHELF_SPINE_X = -2.62
+SHELF_ROWS = [0.05 + 0.0175 + 0.14, 0.48 + 0.1575, 0.92 + 0.1575, 1.36 + 0.1575, 1.8 + 0.1575]
 
 
 # ------------------------------------------------------------------ interaction table
@@ -237,6 +242,10 @@ INTERACTIONS = {
     "shelf_read": {"anchor": SHELF_ANCHOR, "enter": "ShelfRead", "loop": "ReadStand", "exit": "reverse",
                    "props": [{"node": "FURN_shelfbook", "kind": "visible",
                               "keys": [(0, 1), (SHELF_BOOK_SWAP - 1, 1), (SHELF_BOOK_SWAP, 0)]}]},
+    "window_gaze": {"anchor": WINDOW_ANCHOR, "enter": "WindowStep", "loop": "WindowGaze", "exit": "reverse",
+                    "props": []},
+    "shelf_browse": {"anchor": BROWSE_ANCHOR, "enter": "ShelfBrowseStart", "loop": "ShelfBrowse", "exit": "reverse",
+                     "props": []},
     "water": {"anchor": PLANT_ANCHOR, "enter": "WaterPick", "loop": "WaterPour", "exit": "reverse",
               "props": [{"node": "FURN_wateringcan", "kind": "visible",
                          "keys": [(0, 1), (CAN_SWAP - 1, 1), (CAN_SWAP, 0)]}]},
