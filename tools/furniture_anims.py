@@ -6,7 +6,7 @@ above) turns that facing; forward is (sin th, -cos th), her left is (cos th, sin
 """
 import math
 
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
 import interactions as IX
 import juniper_anims as JA
@@ -338,6 +338,60 @@ def chair_back_point(f, y=-0.19):
 KEYS_W = desk_local(IX.LAPTOP_KEYS)
 KEYS_W.z = IX.LAPTOP_KEYS[2]
 
+# ---- her coffee mug (mug frame: base centre, handle along +x; see mug_model)
+import mug_model as MUG  # noqa: E402
+
+# her mouth while she sips (anchor space), measured off the rig in the sip pose
+SIP_MOUTH = desk_local((2.368, 0.0, 1.160))
+SIP_TILT = 24.0                                    # degrees the mug tips toward her lips
+
+
+def mug_T(pos, yaw_world, tilt=0.0):
+    """Mug frame -> anchor space. pos in anchor space, yaw of the handle in world degrees, tilt
+    tips the top toward the side 90 degrees from the handle (her lips when she holds it)."""
+    yaw = math.radians(yaw_world) - DA.th
+    return (Matrix.Translation(Vector(pos)) @ Matrix.Rotation(yaw, 4, "Z")
+            @ Matrix.Rotation(math.radians(-tilt), 4, "X"))
+
+
+MUG_DESK = mug_T(desk_local(IX.DESK_MUG), IX.DESK_MUG_YAW)
+
+
+def mug_pt(T, p):
+    return (T @ Vector((*p, 1.0))).xyz
+
+
+def mug_dir(T, d):
+    return (T.to_3x3() @ Vector(d)).normalized()
+
+
+def mug_grip(kit, T, open_=0.0):
+    """Left hand round the handle: fingers through the loop toward the mug, thumb on the rest,
+    the back of the hand toward her. open_ backs the hand off the handle a little."""
+    p = mug_pt(T, MUG.HANDLE_GRIP) + mug_dir(T, (1, 0.25, 0.3)) * (0.065 * open_)
+    d = mug_dir(T, (-1.0, 0.0, -0.15))
+    b = mug_dir(T, (0.0, 1.0, 0.35))
+    lv = left(DESK_TH)
+    return hand(kit, "L", p, d, b, reach=0.052, palm=0.014,
+                pole=tuple(desk_local((2.10, 0.0, 0.80)) + lv * 0.50))
+
+
+def sip_T(lift, tilt):
+    """The mug on its way from the desk (lift 0) up to her lips (lift 1), tipped by tilt."""
+    Tm = mug_T((0, 0, 0), 90.0, tilt)
+    lip = Tm.to_3x3() @ Vector((0.0, MUG.R, MUG.H))
+    top = SIP_MOUTH - lip
+    T1 = Matrix.Translation(top) @ Tm
+    if lift >= 1.0:
+        return T1
+    # arc: up first, then in toward her
+    a = MUG_DESK.translation
+    b = T1.translation
+    e = smooth(lift)
+    pos = a.lerp(b, e) + Vector((0, 0, 0.06 * math.sin(math.pi * e)))
+    q = MUG_DESK.to_quaternion().slerp(T1.to_quaternion(), e)
+    return Matrix.LocRotScale(pos, q, None)
+
 
 def typing_pose(kit, t=0.0, look=0.0, press=0.0, trackpad=0.0):
     """Sat at the desk, hands on the laptop keys. t animates the finger taps."""
@@ -369,6 +423,8 @@ def typing_pose(kit, t=0.0, look=0.0, press=0.0, trackpad=0.0):
                              pole=tuple(desk_local((2.05, 0.0, 0.85)) + lv * (sg * 0.45)))
         k[f"grip.{s}"] = ("type", "relaxed", 0.25 * (1 - tap * press)) if not (s == "R" and trackpad > 0.5) \
             else ("pinch", "type", 0.6)
+    k["props"] = ("mug",)
+    k["free"] = {"mug": MUG_DESK}
     return k
 
 
@@ -434,6 +490,8 @@ def desk_sit_down(kit):
                                   lift=0.035 if f in (88, 96) else 0.0),
                           pole=tuple(desk_local((2.6, -0.12, 0.8))))
         keys.append((f, k))
+    keys.append((0, {"free": {"mug": MUG_DESK}}))
+    keys.append((IX.DESK_MUG_SWAP, {"props": ("mug",)}))
     end = typing_pose(kit)
     keys.append((116, end))
     keys.append((122, end))
@@ -441,15 +499,116 @@ def desk_sit_down(kit):
 
 
 def desk_type(kit):
+    """Typing in bursts, a pause to read, a moment on the trackpad, then she reaches over, takes her
+    mug by the handle and has a sip of coffee before putting it back and going on."""
     keys = []
-    N = 240
-    for f in range(0, N + 1, 4):
-        # bursts of typing, a pause to read, a moment on the trackpad
+    N = 352
+    S0 = 232                                       # the sip starts
+    frames = sorted(set(range(0, S0, 4)) | set(range(S0, N - 1, 2)) | {N - 2, N})
+    for f in frames:
         busy = 1.0 if (f < 70 or 110 <= f < 180) else 0.0
         tp = 1.0 if 190 <= f < 226 else 0.0
         look = -6.0 if 70 <= f < 110 else 0.0
-        keys.append((f, typing_pose(kit, t=f / 8.0, look=look, press=busy, trackpad=tp)))
+        k = typing_pose(kit, t=f / 8.0, look=look, press=busy, trackpad=tp)
+        if f < S0 or f >= N - 2:
+            keys.append((f, k))
+            continue
+        # ---- the sip, timed in frames from S0
+        u = f - S0
+        lv = left(DESK_TH)
+        typed_l = k["arm.L"]
+        if u < 18:                                 # reach round to the handle side, hand opening
+            T = MUG_DESK
+            W = lift_arm(mug_grip(kit, T, open_=2.0), 0.7, T)
+            if u < 10:
+                e = smooth(u / 10)
+                k["arm.L"] = round_arm(blend_arm(typed_l, W, e), typed_l, W, e)
+            else:
+                k["arm.L"] = blend_arm(W, mug_grip(kit, T, open_=1.0), smooth((u - 10) / 8))
+            e = smooth(u / 18)
+            k["grip.L"] = ("relaxed", "open", e)
+            k["head"] = [("X", 12 + 4 * e), ("Z", 14 * e)]
+        elif u < 24:                               # fingers close through the handle
+            e = smooth((u - 18) / 6)
+            T = MUG_DESK
+            k["arm.L"] = mug_grip(kit, T, open_=1.0 - e)
+            k["grip.L"] = ("open", "mug", e)
+            k["head"] = [("X", 16), ("Z", 14)]
+        elif u < 48:                               # lift it up to her lips
+            e = (u - 24) / 24
+            T = sip_T(e, SIP_TILT * smooth((e - 0.6) / 0.4))
+            k["arm.L"] = mug_grip(kit, T)
+            k["grip.L"] = "mug"
+            k["head"] = [("X", lerp(16, 2, smooth(e))), ("Z", lerp(14, 0, smooth(e)))]
+            k["neck"] = [("X", lerp(4, 0, smooth(e)))]
+            k["spine"] = [("X", lerp(5, 1, smooth(e)))]
+        elif u < 70:                               # sip: tip it a little further, eyes half closed
+            e = (u - 48) / 22
+            T = sip_T(1.0, SIP_TILT + 8 * math.sin(math.pi * e))
+            k["arm.L"] = mug_grip(kit, T)
+            k["grip.L"] = "mug"
+            k["head"] = [("X", 2 - 3 * math.sin(math.pi * e))]
+            k["neck"] = [("X", 0)]
+            k["spine"] = [("X", 1)]
+        elif u < 90:                               # lower it back onto the desk
+            e = (u - 70) / 20
+            T = sip_T(1.0 - e, SIP_TILT * (1 - smooth(e / 0.4)))
+            k["arm.L"] = mug_grip(kit, T)
+            k["grip.L"] = "mug"
+            k["head"] = [("X", lerp(2, 14, smooth(e))), ("Z", lerp(0, 10, smooth(e)))]
+            k["neck"] = [("X", lerp(0, 4, smooth(e)))]
+            k["spine"] = [("X", lerp(1, 5, smooth(e)))]
+        else:                                      # let go, out round the handle, back to the keys
+            T = MUG_DESK
+            v = u - 90
+            W = lift_arm(mug_grip(kit, T, open_=2.0), 0.7, T)
+            if v < 6:
+                e = smooth(v / 6)
+                k["arm.L"] = mug_grip(kit, T, open_=e)
+                k["grip.L"] = ("mug", "open", e)
+            elif v < 14:
+                k["arm.L"] = blend_arm(mug_grip(kit, T, open_=1.0), W, smooth((v - 6) / 8))
+                k["grip.L"] = "open"
+            else:
+                e = smooth((v - 14) / (N - 2 - S0 - 90 - 14))
+                k["arm.L"] = round_arm(blend_arm(W, typed_l, e), W, typed_l, e)
+                k["grip.L"] = ("open", "relaxed", e)
+            e = smooth(v / (N - 2 - S0 - 90))
+            k["head"] = [("X", lerp(14, 12, e)), ("Z", lerp(10, 0, e))]
+        k["free"] = {"mug": T}
+        keys.append((f, k))
     kit.action("DeskType", keys, length=N, loop=True)
+
+
+def lift_arm(spec, h, T):
+    """Carry the hand over the mug on its way to or from the handle, not through it."""
+    out = dict(spec)
+    out["pos"] = tuple(Vector(spec["pos"]) + Vector((0, 0, 0.05 * h)) + mug_dir(T, (1, 0, 0)) * (0.07 * h))
+    return out
+
+
+MUG_ROUND = desk_local((2.31, 0.24, 0.95))         # the hand goes round this side of the mug
+
+
+def round_arm(spec, a, b, e):
+    """Wrist on a curve from a to b bowing out toward her, so the hand passes beside the mug."""
+    A, B = Vector(a["pos"]), Vector(b["pos"])
+    out = dict(spec)
+    out["pos"] = tuple(A * (1 - e) ** 2 + MUG_ROUND * (2 * e * (1 - e)) + B * e * e)
+    return out
+
+
+def blend_arm(a, b, t):
+    """Blend two IK hand specs (position and rotation; the pole of the second)."""
+    from mathutils import Quaternion
+    qa, qb = Quaternion(a["q"]), Quaternion(b["q"])
+    if qa.dot(qb) < 0:
+        qb.negate()
+    out = {"pos": tuple(Vector(a["pos"]).lerp(Vector(b["pos"]), t)), "q": qa.slerp(qb, t)}
+    pole = b.get("pole", a.get("pole"))
+    if pole is not None:
+        out["pole"] = pole
+    return out
 
 
 IX.ANIMS.update({"SofaSitDown": sofa_sit_down, "SofaSit": sofa_sit, "SofaLieDown": sofa_lie_down,

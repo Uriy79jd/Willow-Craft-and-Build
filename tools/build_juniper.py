@@ -31,7 +31,7 @@ import anim_kit  # noqa: E402
 import juniper_anims  # noqa: E402
 import char_model  # noqa: E402
 
-PROPS = ["book", "prop_food", "can", "can_water", "rec", "sleeve"]
+PROPS = ["book", "prop_food", "can", "can_water", "rec", "sleeve", "mug"]
 
 
 def build_rig(objs):
@@ -61,7 +61,7 @@ def build_rig(objs):
         pb.rotation_mode = "QUATERNION"
     body = objs[0]
     for bone in arm.bones:
-        bone.use_deform = not (bone.name.startswith(("prop", "book", "can", "rec", "sleeve")) or bone.name == "root"
+        bone.use_deform = not (bone.name.startswith(("prop", "book", "can", "rec", "sleeve", "mug")) or bone.name == "root"
                                or bone.name.startswith(mh_char.HELPER_BONES))
     mh_char.auto_weights(ob, body, PARTS)
     for bone in arm.bones:
@@ -404,6 +404,12 @@ if "--render" in sys.argv:
         for fr in frames:
             scene.frame_set(fr)
             for bn in os.environ["DUMP"].split(","):
+                if bn == "MOUTH":
+                    pb = rig.pose.bones["head"]
+                    m = rig.matrix_world @ pb.matrix @ rig.data.bones["head"].matrix_local.inverted() @ \
+                        Vector((0.0, mh_char.FRONT_Y, mh_char.LIP_Z))
+                    print("DUMP", fr, "MOUTH", tuple(round(x, 4) for x in m))
+                    continue
                 pb = rig.pose.bones[bn]
                 h, t = rig.matrix_world @ pb.head, rig.matrix_world @ pb.tail
                 print("DUMP", fr, bn, tuple(round(x, 3) for x in h), tuple(round(x, 3) for x in t))

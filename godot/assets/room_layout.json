@@ -569,7 +569,8 @@
    ],
    "meshes": [
     "FURN_desk",
-    "FURN_chair"
+    "FURN_chair",
+    "FURN_mug"
    ],
    "seq": {
     "anchor": [
@@ -614,6 +615,24 @@
        [
         104,
         0.04
+       ]
+      ]
+     },
+     {
+      "node": "FURN_mug",
+      "kind": "visible",
+      "keys": [
+       [
+        0,
+        1
+       ],
+       [
+        109,
+        1
+       ],
+       [
+        110,
+        0
        ]
       ]
      }

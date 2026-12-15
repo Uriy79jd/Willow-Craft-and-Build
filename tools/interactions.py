@@ -189,6 +189,9 @@ CHAIR_PULL = -0.30                                  # chair slid out toward the 
 CHAIR_IN = 0.04                                     # tucked in while she types
 DESK_CHAIR = [(0, 0.0), (18, 0.0), (40, CHAIR_PULL), (84, CHAIR_PULL), (104, CHAIR_IN)]
 LAPTOP_KEYS = (2.585, 0.0, 0.79)                    # middle of the keyboard
+DESK_MUG = (2.50, 0.285, 0.76)                      # coffee mug on the desk, to the left of the laptop
+DESK_MUG_YAW = 100.0                                # world yaw of the mug's handle (+x of the mug frame)
+DESK_MUG_SWAP = 110                                 # DeskSitDown frame the desk mug becomes the one in the rig
 
 # the book she reads stands on the fourth shelf, spine out. Book frame (see book_model): X runs
 # from the spine into the shelf, Y toward the bookshelf's near end, Z up.
@@ -234,7 +237,9 @@ INTERACTIONS = {
     "sofa_sit": {"anchor": SOFA_ANCHOR, "enter": "SofaSitDown", "loop": "SofaSit", "exit": "reverse", "props": []},
     "sofa_nap": {"anchor": SOFA_ANCHOR, "enter": "SofaLieDown", "loop": "SofaNap", "exit": "reverse", "props": []},
     "desk": {"anchor": DESK_ANCHOR, "enter": "DeskSitDown", "loop": "DeskType", "exit": "reverse",
-             "props": [{"node": "FURN_chair", "kind": "slide", "dir": (1.0, 0.0, 0.0), "keys": DESK_CHAIR}]},
+             "props": [{"node": "FURN_chair", "kind": "slide", "dir": (1.0, 0.0, 0.0), "keys": DESK_CHAIR},
+                       {"node": "FURN_mug", "kind": "visible",
+                        "keys": [(0, 1), (DESK_MUG_SWAP - 1, 1), (DESK_MUG_SWAP, 0)]}]},
     "bed": {"anchor": BED_ANCHOR, "enter": "BedGetIn", "loop": "SleepLoop", "exit": "reverse",
             "props": [{"node": "FURN_bed_duvet", "kind": "fold", "keys": BED_FLAP, "step": FOLD_STEP},
                       {"node": "FURN_bed_duvet", "kind": "blend", "shape": "Legs", "keys": BED_LEGS},

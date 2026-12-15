@@ -198,6 +198,8 @@ def _bone_list():
     # the record and its sleeve (record player): free bones too
     B += [("rec", Vector((0, 0, 0)), Vector((0, 0, 0.3)), None),
           ("sleeve", Vector((0, 0, 0)), Vector((0, 0, 0.3)), None)]
+    # her coffee mug (desk): a free bone too
+    B += [("mug", Vector((0, 0, 0)), Vector((0, 0, 0.2)), None)]
     # the book she reads: a free bone posed straight in body space, with the front cover and the
     # loose page (three segments, so it curls as it turns) hinged on its spine
     import book_model as BM
@@ -222,7 +224,7 @@ ARM_OUT = 12 - ARM_ANG
 # ------------------------------------------------------------------ classification
 HELPER_BONES = ("jaw", "lid_", "forearm_twist", "upper_arm_twist")
 SEGS = {n: (np.array(h), np.array(t)) for n, h, t, p in BONES
-        if not n.startswith(("prop", "book", "can", "rec", "sleeve")) and n != "root" and not n.startswith(HELPER_BONES)}
+        if not n.startswith(("prop", "book", "can", "rec", "sleeve", "mug")) and n != "root" and not n.startswith(HELPER_BONES)}
 SEG_NAMES = list(SEGS)
 
 
@@ -2211,6 +2213,9 @@ def build_props(Ms):
     R = records_model.materials(mat, tex)
     records_model.record(b, R, Matrix.Identity(4), group="rec")
     records_model.sleeve(b, R, Matrix.Identity(4), 0, group="sleeve")
+    import mug_model
+    mug_model.make_textures(tex)
+    mug_model.geometry(b, mug_model.materials(mat, tex), Matrix.Identity(4), group="mug")
     return b.finish()
 
 

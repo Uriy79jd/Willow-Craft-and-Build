@@ -229,7 +229,7 @@ def foot(name, x0, x1, y0, y1):
 
 
 MESHES = {"bed": ["FURN_bed", "FURN_bed_duvet"], "sofa": ["FURN_sofa"], "bookshelf": ["FURN_bookshelf", "FURN_shelfbook"],
-          "bigplant": ["FURN_bigplant", "FURN_wateringcan"], "desk": ["FURN_desk", "FURN_chair"], "fridge": ["FURN_fridge", "FURN_fridge_door", "FURN_fridge_apple"],
+          "bigplant": ["FURN_bigplant", "FURN_wateringcan"], "desk": ["FURN_desk", "FURN_chair", "FURN_mug"], "fridge": ["FURN_fridge", "FURN_fridge_door", "FURN_fridge_apple"],
           "records": ["FURN_sideboard", "FURN_platter", "FURN_tonearm", "FURN_sleeve"], "window": []}
 
 
@@ -658,14 +658,20 @@ def build_desk():
     b.box((lx, cy, 0.77), (0.26, 0.36, 0.015), M["laptop"], bevel=0.004)
     b.box((lx + 0.13, cy, 0.89), (0.012, 0.36, 0.24), M["laptop"], bevel=0.004, rot=(0, -0.25, 0))
     b.plane((lx + 0.12, cy, 0.89), 0.33, 0.21, M["screen"], normal="-x", rot=(0, -0.25, 0))
-    b.lathe((cx, cy + 0.42, 0.76), [(0.035, 0), (0.038, 0.09)], M["mug"], seg=14)
-    b.tube([(cx, cy + 0.465, 0.83), (cx, cy + 0.49, 0.81), (cx, cy + 0.465, 0.785)], 0.007, M["mug"], seg=6)
     potted_plant(b, cx + 0.12, cy - 0.45, 0.76, 0.8, "leafy")
     # desk lamp
     b.cyl((cx + 0.15, cy + 0.32, 0.77), 0.05, 0.02, M["steel"], seg=12)
     b.tube([(cx + 0.15, cy + 0.32, 0.78), (cx + 0.15, cy + 0.3, 1.05), (cx + 0.0, cy + 0.2, 1.12)], 0.008,
            M["steel"], seg=6)
     b.cyl((cx - 0.02, cy + 0.19, 1.08), 0.06, 0.1, M["cush_m"], seg=14, r2=0.025, rot=(0.6, 0.3, 0))
+    b.finish()
+    # her coffee mug: its own object, so it can hide while the one in her hand is shown
+    import mug_model
+    from mathutils import Matrix
+    mug_model.make_textures(os.environ["TEX_DIR"])
+    MC = mug_model.materials(mat, os.environ["TEX_DIR"])
+    b = Builder("FURN_mug")
+    mug_model.geometry(b, MC, Matrix.Translation(IX.DESK_MUG) @ Matrix.Rotation(math.radians(IX.DESK_MUG_YAW), 4, "Z"))
     b.finish()
     # chair (separate so it can be skipped in footprints)
     b = Builder("FURN_chair")
