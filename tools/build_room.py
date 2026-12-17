@@ -249,26 +249,27 @@ def act(id_, label, anim, minutes, effects, pose="stand", coins=0, seq=None):
     return a
 
 
+_SMALL = {}
+
+
 def potted_plant(b, x, y, z, size=1.0, kind="leafy", pot=None):
-    pot = pot or M["terracotta"]
-    s = size
-    b.lathe((x, y, z), [(0.06 * s, 0), (0.075 * s, 0.01 * s), (0.09 * s, 0.11 * s), (0.1 * s, 0.13 * s),
-                        (0.085 * s, 0.13 * s)], pot, seg=16)
-    b.cyl((x, y, z + 0.12 * s), 0.084 * s, 0.01, M["soil"], seg=16)
-    if kind == "cactus":
-        b.sphere((x, y, z + 0.24 * s), (0.05 * s, 0.05 * s, 0.13 * s), M["cactus"], seg=12, rings=8)
-        b.sphere((x + 0.05 * s, y, z + 0.26 * s), (0.025 * s, 0.025 * s, 0.05 * s), M["cactus"], seg=8, rings=6)
-        return
-    n = 7 if kind == "leafy" else 5
-    for i in range(n):
-        a = 2 * math.pi * i / n + RND.uniform(-0.3, 0.3)
-        el = RND.uniform(0.6, 1.1)
-        d = Vector((math.cos(a) * math.cos(el), math.sin(a) * math.cos(el), math.sin(el)))
-        base = Vector((x, y, z + 0.12 * s))
-        tip = base + d * 0.1 * s
-        b.tube([base, base + d * 0.05 * s, tip], 0.006 * s, M["leaf3"], seg=5)
-        b.leaf(tip, d + Vector((0, 0, 0.3)), 0.14 * s, 0.07 * s, RND.choice([M["leaf"], M["leaf2"]]),
-               bend=0.35, steps=5)
+    """Small pot plants on shelves and tables, drawn by plant_model (pot argument kept for old callers)."""
+    import plant_model
+    if not _SMALL:
+        plant_model.make_small_textures(os.environ["TEX_DIR"], force=True)
+        plant_model.make_textures(os.environ["TEX_DIR"], force=True)
+        _SMALL.update(plant_model.small_materials(mat, os.environ["TEX_DIR"]))
+    draws = None
+    if kind != "cactus":
+        # the same random draws as the old plant, so everything placed after it stays where it was
+        n = 7 if kind == "leafy" else 5
+        draws = []
+        for i in range(n):
+            a = 2 * math.pi * i / n + RND.uniform(-0.3, 0.3)
+            el = RND.uniform(0.6, 1.1)
+            RND.choice([0, 1])
+            draws.append((a, el))
+    plant_model.small_plant(b, _SMALL, x, y, z, size, kind, draws)
 
 
 def build_duvet():
@@ -614,21 +615,12 @@ def build_living():
     LAYOUT["lamps"].append({"pos": G(lx, ly, 1.4), "color": [1.0, 0.8, 0.55], "energy": 2.2, "range": 5.0})
 
     # big monstera-style plant in the back-left corner
+    import plant_model
+    plant_model.make_textures(os.environ["TEX_DIR"])
+    PC = plant_model.materials(mat, os.environ["TEX_DIR"])
     b = Builder("FURN_bigplant")
     px, py = -2.55, 2.15
-    b.lathe((px, py, 0), [(0.16, 0), (0.2, 0.05), (0.22, 0.4), (0.2, 0.42)], M["ceramic"], seg=24)
-    b.cyl((px, py, 0.39), 0.19, 0.02, M["soil"], seg=20)
-    for i in range(11):
-        a = 2 * math.pi * i / 11 + RND.uniform(-0.2, 0.2)
-        h = RND.uniform(0.5, 1.2)
-        el = RND.uniform(0.2, 0.7)
-        base = Vector((px, py, 0.4))
-        tip = base + Vector((math.cos(a) * 0.35, math.sin(a) * 0.35, h))
-        mid = base.lerp(tip, 0.5) + Vector((0, 0, 0.1))
-        b.tube([base, mid, tip], 0.012, M["leaf3"], seg=6)
-        d = Vector((math.cos(a), math.sin(a), -el))
-        b.leaf(tip, d, RND.uniform(0.35, 0.5), RND.uniform(0.28, 0.38), RND.choice([M["leaf"], M["leaf3"]]),
-               bend=0.25, steps=7)
+    plant_model.geometry(b, PC, px, py)
     b.finish()
     foot("bigplant", px - 0.3, px + 0.3, py - 0.3, py + 0.3)
     # the enamel watering can waiting on the floor beside it (she picks this one up)
