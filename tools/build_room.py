@@ -749,6 +749,35 @@ build_desk()
 build_kitchen()
 build_garden()
 
+# ------------------------------------------------------------------ every small thing becomes its own movable item
+import decor_split as DS  # noqa: E402
+import kitchen_model as _KM  # noqa: E402
+
+
+def _kitchen_keep(lo, hi, mats):
+    cx, cy = (lo.x + hi.x) / 2, (lo.y + hi.y) / 2
+    if _KM.RANGE[0] - 0.01 <= cx <= _KM.RANGE[1] + 0.01 and lo.z < _KM.TOP + 0.03:
+        return True          # burners and grates
+    if cy < _KM.YW + 0.1 and lo.z < _KM.TOP + 0.05:
+        return True          # tap, backguard, tiles
+    return any(k in m for m in mats for k in ("SubwayTiles", "ButcherBlock", "Pinboard", "RangeEnamel", "CastIron"))
+
+
+ITEMS = []
+ITEMS += DS.split("FURN_coffeetable", surfaces=[0.425, 0.15])
+ITEMS += DS.split("FURN_nightstand", surfaces=[0.53, 0.256])
+ITEMS += DS.split("FURN_dresser", surfaces=[0.79])
+ITEMS += DS.split("FURN_desk", surfaces=[0.76])
+ITEMS += DS.split("FURN_bookshelf", surfaces=[z + 0.0175 for z in (0.05, 0.48, 0.92, 1.36, 1.8)], band=0.02, gap=0.006)
+ITEMS += DS.split("FURN_kitchen", surfaces=[_KM.TOP, 1.615], exclude=_kitchen_keep)
+ITEMS += DS.split("FURN_sofa", mats=["LivCush", "LivThrow", "LivTassel"], rest=False)
+ITEMS += DS.split("FURN_bed", mats=["BedPillow"], rest=False)
+print("items:", len(ITEMS), sorted({i["label"] for i in ITEMS}))
+
+# ------------------------------------------------------------------ build-mode catalog (copies of the pieces)
+import catalog_build  # noqa: E402
+catalog_build.build(Builder, mat, os.environ["TEX_DIR"], potted_plant, ROOT, ITEMS)
+
 LAYOUT["room"] = {"min": [-RX, -RY], "max": [RX, RY], "wall_height": WALL_H}  # Godot x,z (same extents)
 LAYOUT["walls"] = [
     {"name": "WALL_N", "center": G(0, RY, 1.5), "outward": [0, 0, -1]},
@@ -757,6 +786,7 @@ LAYOUT["walls"] = [
     {"name": "WALL_W", "center": G(-RX, 0, 1.5), "outward": [-1, 0, 0]},
 ]
 LAYOUT["spawn"] = G(0.2, -0.6)
+LAYOUT["items"] = ITEMS
 LAYOUT["window"] = {"center": G(RX, 0.5, 1.65), "size": [3.0, 2.0]}
 
 os.makedirs(os.path.join(ROOT, "godot/assets"), exist_ok=True)
@@ -767,10 +797,6 @@ glb = os.path.join(ROOT, "godot/assets/room.glb")
 bpy.ops.export_scene.gltf(filepath=glb, export_format="GLB", export_apply=True, export_lights=False,
                           export_cameras=False, export_yup=True)
 print("exported", glb, os.path.getsize(glb) // 1024, "KB")
-
-# ------------------------------------------------------------------ build-mode catalog
-import catalog_build  # noqa: E402
-catalog_build.build(Builder, mat, os.environ["TEX_DIR"], potted_plant, ROOT)
 
 # ------------------------------------------------------------------ preview render
 if "--render" in sys.argv:

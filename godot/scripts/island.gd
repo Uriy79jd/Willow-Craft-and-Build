@@ -29,6 +29,7 @@ func _ready() -> void:
 	data = JSON.parse_string(FileAccess.get_file_as_string("res://assets/island.json"))
 	world = (load("res://assets/island.glb") as PackedScene).instantiate()
 	add_child(world)
+	_ink_lines()
 	_make_light()
 	rig = CameraRig.new()
 	rig.min_dist = 10.0
@@ -62,6 +63,43 @@ func _ready() -> void:
 		var dbg := Node.new()
 		dbg.set_script(load("res://scripts/debug_island.gd"))
 		add_child(dbg)
+
+
+## Hand-drawn look: an ink line round every house, tree, fence, animal and cart. The ground, water and
+## roads are left without, so the lines sit only on the things standing on them.
+func _ink_lines() -> void:
+	var ink := ShaderMaterial.new()
+	ink.shader = preload("res://shaders/outline.gdshader")
+	ink.set_shader_parameter("ink_color", Color(0.2, 0.13, 0.1))
+	ink.set_shader_parameter("width", 0.0055)
+	ink.set_shader_parameter("max_width", 0.3)
+	var bare := ["ISL_ground", "ISL_water", "ISL_road", "ISL_plaza", "ISL_pond", "ISL_field", "ISL_wires"]
+	var plain: Array[MeshInstance3D] = []
+	var drawn: Array[MeshInstance3D] = []
+	for mi in world.find_children("*", "MeshInstance3D", true, false):
+		var top: Node = mi
+		while top.get_parent() != world and top.get_parent() != null:
+			top = top.get_parent()
+		var nm := String(top.name)
+		var skip := false
+		for p in bare:
+			if nm.begins_with(p):
+				skip = true
+		if skip:
+			plain.append(mi)
+		else:
+			drawn.append(mi)
+	# the bare ground keeps its own copies of any material it shares with things that get a line
+	for mi in plain:
+		for i in mi.mesh.get_surface_count():
+			var m := mi.get_active_material(i)
+			if m:
+				mi.set_surface_override_material(i, m.duplicate())
+	for mi in drawn:
+		for i in mi.mesh.get_surface_count():
+			var m := mi.get_active_material(i)
+			if m is BaseMaterial3D and m.next_pass == null and not (m as BaseMaterial3D).transparency:
+				m.next_pass = ink
 
 
 func _make_light() -> void:

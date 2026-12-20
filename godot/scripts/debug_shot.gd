@@ -83,6 +83,8 @@ func _build_script(cmd: String) -> void:
 		var k := kv[0]
 		var v := kv[1] if kv.size() > 1 else ""
 		match k:
+			"wait":
+				await get_tree().create_timer(float(v)).timeout
 			"enter":
 				b.enter()
 			"free":
@@ -110,6 +112,34 @@ func _build_script(cmd: String) -> void:
 				b._after_change()
 			"yaw":
 				b._set_yaw(deg_to_rad(float(v)))
+			"drag":
+				# drag:tool:x0,z0,x1,z1 with real touches (room, wall)
+				var tv := v.split(":")
+				b.set_tool(tv[0])
+				var p := tv[1].split(",")
+				var cam: Camera3D = main.rig.cam
+				b.touch_down(cam.unproject_position(Vector3(float(p[0]), 0, float(p[1]))))
+				b.touch_drag(cam.unproject_position(Vector3(float(p[2]), 0, float(p[3]))))
+				b.touch_up(cam.unproject_position(Vector3(float(p[2]), 0, float(p[3]))))
+			"tap":
+				# tap:tool:x,y,z
+				var tv := v.split(":")
+				b.set_tool(tv[0])
+				var p := tv[1].split(",")
+				b.tap(main.rig.cam.unproject_position(Vector3(float(p[0]), float(p[1]), float(p[2]))))
+			"carry":
+				# carry:x,z moves the selected piece the way a finger would, things on it riding along
+				var p := v.split(",")
+				var m: Dictionary = b.selected
+				b._drag = {"kind": "move", "offset": Vector3.ZERO, "plane": 0.0, "before": b._state(m)}
+				b._start_riders(m)
+				var to: Vector2 = main.rig.cam.unproject_position(Vector3(float(p[0]), 0, float(p[1])))
+				b.touch_drag(to)
+				b.touch_up(to)
+			"turn":
+				b.rotate_selected(deg_to_rad(float(v)))
+			"snapoff":
+				b.snap = false
 			"wall", "roof":
 				var p := v.split(",")
 				var s := BuiltStructure.new(k)

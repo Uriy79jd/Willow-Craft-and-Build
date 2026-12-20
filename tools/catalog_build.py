@@ -17,21 +17,21 @@ from mathutils import Matrix, Vector
 ITEMS = [
     ("sofa", "Velvet sofa", "Furniture", 850, "floor", ("whole", "FURN_sofa")),
     ("chair", "Oak chair", "Furniture", 160, "floor", ("whole", "FURN_chair")),
-    ("coffeetable", "Oak coffee table", "Furniture", 240, "floor", ("crop", "FURN_coffeetable", (-9, 9, -9, 9, -1, 0.4265))),
-    ("nightstand", "Walnut nightstand", "Furniture", 190, "floor", ("crop", "FURN_nightstand", (-9, 9, -9, 9, -1, 0.531))),
-    ("dresser", "Walnut dresser", "Furniture", 420, "floor", ("crop", "FURN_dresser", (-9, 9, -9, 9, -1, 0.7905))),
+    ("coffeetable", "Oak coffee table", "Furniture", 240, "floor", ("whole", "FURN_coffeetable")),
+    ("nightstand", "Walnut nightstand", "Furniture", 190, "floor", ("whole", "FURN_nightstand")),
+    ("dresser", "Walnut dresser", "Furniture", 420, "floor", ("whole", "FURN_dresser")),
     ("floorlamp", "Globe floor lamp", "Lighting", 210, "floor", ("crop", "FURN_floorlamp", (-2.98, -2.4, -2.55, -1.95, -1, 3))),
-    ("tablelamp", "Globe table lamp", "Lighting", 95, "surface", ("crop", "FURN_nightstand", (1.84, 2.12, 2.13, 2.42, 0.5305, 2))),
+    ("tablelamp", "Globe table lamp", "Lighting", 95, "surface", ("item", "Globe lamp")),
     ("pillow_sun", "Sun pillow", "Decor", 35, "surface", ("fresh", "pillow_sun")),
     ("pillow_stripe", "Striped pillow", "Decor", 35, "surface", ("fresh", "pillow_stripe")),
     ("pillow_dots", "Dotty pillow", "Decor", 35, "surface", ("fresh", "pillow_dots")),
-    ("vase", "Vase of pampas", "Decor", 60, "surface", ("crop", "FURN_dresser", (-1.45, -1.05, 2.05, 2.5, 0.7905, 2))),
-    ("bookphoto", "Books and photo", "Decor", 40, "surface", ("crop", "FURN_dresser", (-1.08, -0.78, 2.08, 2.42, 0.7905, 2))),
-    ("clock", "Alarm clock", "Decor", 30, "surface", ("crop", "FURN_nightstand", (1.67, 1.83, 2.1, 2.26, 0.5305, 2))),
-    ("candle", "Candle jar", "Decor", 15, "surface", ("crop", "FURN_coffeetable", (-1.66, -1.54, -1.44, -1.32, 0.4265, 2))),
-    ("teaset", "Tea set on a tray", "Decor", 75, "surface", ("crop", "FURN_coffeetable", (-1.62, -1.2, -1.32, -0.9, 0.4265, 2))),
-    ("cup", "Teacup and saucer", "Decor", 12, "surface", ("crop", "FURN_coffeetable", (-1.33, -1.16, -0.88, -0.71, 0.4265, 2))),
-    ("biscuits", "Plate of biscuits", "Decor", 10, "surface", ("crop", "FURN_coffeetable", (-1.67, -1.47, -0.74, -0.54, 0.4265, 2))),
+    ("vase", "Vase of pampas", "Decor", 60, "surface", ("item", "Vase of pampas")),
+    ("bookphoto", "Books and photo", "Decor", 40, "surface", ("item", "Photo and books")),
+    ("clock", "Alarm clock", "Decor", 30, "surface", ("item", "Alarm clock")),
+    ("candle", "Candle jar", "Decor", 15, "surface", ("item", "Candle")),
+    ("teaset", "Tea set on a tray", "Decor", 75, "surface", ("item", "Tea set")),
+    ("cup", "Teacup and saucer", "Decor", 12, "surface", ("item", "Teacup")),
+    ("biscuits", "Plate of biscuits", "Decor", 10, "surface", ("item", "Plate of biscuits")),
     ("mug", "Glazed mug", "Decor", 14, "surface", ("fresh", "mug")),
     ("monstera", "Monstera", "Plants", 120, "floor", ("whole", "FURN_bigplant")),
     ("leafy", "Heart-leaf plant", "Plants", 30, "surface", ("fresh", "leafy")),
@@ -105,7 +105,10 @@ def _fresh(kind, Builder, mat, tex, potted_plant):
     return b
 
 
-def build(Builder, mat, tex, potted_plant, root):
+def build(Builder, mat, tex, potted_plant, root, items=()):
+    by_label = {}
+    for it in items:
+        by_label.setdefault(it["label"], it["node"])
     coll = bpy.data.collections.new("Catalog")
     bpy.context.scene.collection.children.link(coll)
     entries = []
@@ -118,6 +121,11 @@ def build(Builder, mat, tex, potted_plant, root):
             bm.from_mesh(tmp.data)
             res = _finish(bm, list(tmp.data.materials), name, coll)
             bpy.data.objects.remove(tmp)
+        elif src[0] == "item":
+            if src[1] not in by_label:
+                print("catalog: no item", src[1])
+                continue
+            res = _copy_cropped(by_label[src[1]], None, name, coll)
         else:
             res = _copy_cropped(src[1], src[2] if src[0] == "crop" else None, name, coll)
         if res is None:

@@ -40,7 +40,7 @@ func _ready() -> void:
 	if empty_lot:
 		for n in room.get_children():
 			var nm := String(n.name)
-			if nm.begins_with("WALL_") or nm.begins_with("FURN_") or nm.begins_with("DECO_"):
+			if nm.begins_with("WALL_") or nm.begins_with("FURN_") or nm.begins_with("DECO_") or nm.begins_with("ITEM_"):
 				(n as Node3D).visible = false
 		layout.interactables = []
 		layout.footprints = []

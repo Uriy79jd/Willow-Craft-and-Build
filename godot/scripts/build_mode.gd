@@ -22,7 +22,7 @@ const TINTS := [Color(1, 1, 1), Color(1.0, 0.86, 0.72), Color(0.78, 0.88, 1.0), 
 
 var main: Node
 var active := false
-var tool := "select"       # select, bulldoze, eyedrop, wall, roof
+var tool := "select"       # select, bulldoze, eyedrop, wall, roof, room, door, window
 var wall_style := "plaster"
 var snap := true
 var advanced := true       # show the resize and lift handles
@@ -43,6 +43,13 @@ var _box: MeshInstance3D
 var _handles := {}         # name -> MeshInstance3D
 var _preview: BuiltStructure
 var _space: World3D
+var _magnet_mark: MeshInstance3D   # the little ring that shows where a wall clicked onto another
+var _room_preview := []           # the four walls the room tool draws
+var fresh = null                  # a piece just taken from the catalog: a tap on the floor puts it there
+var overlap := false              # the selected piece bumps into something
+
+const MAGNET_END := 0.42          # wall ends jump together inside this distance (metres)
+const MAGNET_LINE := 0.3          # and onto the face of another wall inside this one
 
 
 func setup(main_node: Node) -> void:
@@ -104,6 +111,29 @@ func _collect_room_pieces() -> void:
 		m.item = it
 		m.foot = foot
 		movables.append(m)
+	# every little thing that sits on the furniture (cups, books, pillows, lamps) is its own piece
+	var info := {}
+	for e in main.layout.get("items", []):
+		info[String(e.node)] = e
+	for n in main.room.get_children():
+		var nm := String(n.name)
+		if not nm.begins_with("ITEM_") or not (n is Node3D) or not (n as Node3D).visible:
+			continue
+		var e = info.get(nm)
+		var m := _new_movable([n], String(e.label) if e != null else "Decor", "room:" + nm, "surface")
+		movables.append(m)
+	# a lamp's light goes wherever its lamp goes
+	for l in main.lamps:
+		var best = null
+		var best_v := INF
+		for m in movables:
+			var box := world_aabb(m).grow(0.06)
+			if box.has_point((l as Node3D).global_position) and box.get_volume() < best_v:
+				best_v = box.get_volume()
+				best = m
+		if best != null:
+			(best.nodes as Array).append(l)
+			(best.base as Array).append((l as Node3D).global_transform)
 
 
 static func _pretty(s: String) -> String:
@@ -222,6 +252,7 @@ func spawn(id: String, at := Vector3.INF, record := true) -> Dictionary:
 	if record:
 		_push({"type": "add", "m": m})
 		Game.add_coins(-int(e.price))
+		fresh = m
 	_after_change()
 	return m
 
@@ -317,7 +348,12 @@ func set_tool(t: String) -> void:
 
 
 func select(x) -> void:
+	if not is_same(x, fresh):
+		fresh = null
 	selected = x
+	overlap = false
+	if x is Dictionary:
+		_check_overlap(x)
 	_update_gizmo()
 	selection_changed.emit(x)
 
@@ -327,6 +363,12 @@ func piece_at(screen: Vector2):
 	var from := cam.project_ray_origin(screen)
 	var dir := cam.project_ray_normal(screen)
 	var hit := _ray(from, dir, [])
+	# walls cut away so you can see in don't catch your finger
+	var skip := []
+	while not hit.is_empty() and hit.collider and hit.collider.get_parent() is BuiltStructure \
+			and not (hit.collider.get_parent() as Node3D).visible and skip.size() < 8:
+		skip.append((hit.collider as CollisionObject3D).get_rid())
+		hit = _ray(from, dir, skip)
 	if hit.is_empty():
 		return null
 	var col = hit.collider
@@ -367,11 +409,25 @@ func touch_down(pos: Vector2) -> bool:
 		return false
 	_drag = {}
 	var cam: Camera3D = main.rig.cam
+	if tool == "door" or tool == "window":
+		return false  # a tap does it
+	if tool == "room":
+		var g := _floor_point(pos)
+		if g == Vector3.INF:
+			return false
+		g = _magnet(g, [], true)
+		for i in 4:
+			var w := BuiltStructure.new("wall")
+			w.style = wall_style
+			add_child(w)
+			_room_preview.append(w)
+		_drag = {"kind": "room", "start": g}
+		return true
 	if tool == "wall" or tool == "roof":
 		var g := _floor_point(pos)
 		if g == Vector3.INF:
 			return false
-		g = _snapped(g, null) if snap else g
+		g = (_magnet(g, [], true) if tool == "wall" else _snapped(g, null)) if snap or tool == "wall" else g
 		_preview = BuiltStructure.new(tool)
 		_preview.style = wall_style
 		_preview.a = g
@@ -390,6 +446,7 @@ func touch_down(pos: Vector2) -> bool:
 		var grab: Vector3 = hit.position if not hit.is_empty() else (selected.at as Vector3)
 		_drag = {"kind": "move", "offset": (selected.at as Vector3) - Vector3(grab.x, 0, grab.z), "plane": grab.y,
 			"before": _state(selected)}
+		_start_riders(selected)
 		return true
 	return false
 
@@ -402,11 +459,28 @@ func touch_drag(pos: Vector2) -> void:
 			var g := _floor_point(pos)
 			if g == Vector3.INF:
 				return
-			if snap:
+			if _preview.kind == "wall":
+				g = _wall_point(_preview.a, g, [])
+			elif snap:
 				g = _snapped(g, null)
 			_preview.b = g
 			if _preview.a.distance_to(g) > 0.05:
 				_preview.rebuild()
+		"room":
+			var g := _floor_point(pos)
+			if g == Vector3.INF:
+				return
+			g = _magnet(g, [], true)
+			var a: Vector3 = _drag.start
+			var c := [a, Vector3(g.x, 0, a.z), g, Vector3(a.x, 0, g.z)]
+			var big := absf(g.x - a.x) > 0.4 and absf(g.z - a.z) > 0.4
+			for i in 4:
+				var w: BuiltStructure = _room_preview[i]
+				w.a = c[i]
+				w.b = c[(i + 1) % 4]
+				w.visible = big
+				if big:
+					w.rebuild()
 		"move":
 			var g := _plane_point(pos, float(_drag.plane))
 			if g == Vector3.INF:
@@ -417,7 +491,11 @@ func touch_drag(pos: Vector2) -> void:
 				p = _snapped(p, m)
 			p.y = _ground_under(p, m) if m.place == "surface" else (m.at as Vector3).y
 			m.at = p
+			if snap and m.place == "floor":
+				_flush_to_wall(m)
 			apply(m)
+			_carry_riders(m)
+			_check_overlap(m)
 			_update_gizmo()
 		"rotate":
 			var g := _plane_point(pos, 0.02)
@@ -429,6 +507,9 @@ func touch_drag(pos: Vector2) -> void:
 			if snap:
 				yaw = snappedf(yaw, TURN_STEP)
 			_set_yaw(yaw)
+			if selected is Dictionary:
+				_carry_riders(selected)
+				_check_overlap(selected)
 		"scale":
 			var g := _plane_point(pos, 0.02)
 			if g == Vector3.INF:
@@ -454,6 +535,7 @@ func touch_drag(pos: Vector2) -> void:
 					p.y = snappedf(p.y, FINE)
 				selected.at = p
 				apply(selected)
+				_carry_riders(selected)
 			elif selected is BuiltStructure:
 				var h := clampf(float(_drag.h0) + dy * 2.0, 1.0, 6.0)
 				selected.height = snappedf(h, 0.1) if snap else h
@@ -463,15 +545,26 @@ func touch_drag(pos: Vector2) -> void:
 			var g := _floor_point(pos)
 			if g == Vector3.INF:
 				return
-			if snap:
-				g = _snapped(g, null)
 			var s: BuiltStructure = selected
+			if String(_drag.kind) == "wall_end":
+				var fixed: Vector3 = s.b if String(_drag.which) == "a" else s.a
+				g = _wall_point(fixed, g, [s] + (_drag.joined as Array).map(func(j): return j[0]))
+			elif snap:
+				g = _snapped(g, null)
 			match String(_drag.kind):
 				"wall_end":
 					if String(_drag.which) == "a":
 						s.a = g
 					else:
 						s.b = g
+					# walls joined at this corner stay joined, like magnets
+					for j in _drag.joined:
+						var o: BuiltStructure = j[0]
+						if String(j[1]) == "a":
+							o.a = g
+						else:
+							o.b = g
+						o.rebuild()
 				"wall_bend":
 					var d := s.b - s.a
 					var n := Vector3(-d.z, 0, d.x).normalized()
@@ -490,6 +583,33 @@ func touch_up(pos: Vector2) -> void:
 	if _drag.is_empty():
 		return
 	var k := String(_drag.kind)
+	_magnet_mark.visible = false
+	if k == "room":
+		var ok: bool = (_room_preview[0] as BuiltStructure).visible
+		var made := []
+		var segs := _wall_segments(_room_preview)
+		for w in _room_preview:
+			if ok and _on_a_wall(w, segs):
+				(w as BuiltStructure).queue_free()  # a side that runs along a wall already standing shares it
+			elif ok:
+				(w as BuiltStructure).rebuild()
+				structures.append(w)
+				made.append(w)
+			else:
+				(w as BuiltStructure).queue_free()
+		_room_preview = []
+		ok = ok and not made.is_empty()
+		if ok:
+			var cost := 0
+			for w in made:
+				cost += int((w as BuiltStructure).length() * 20)
+			_push({"type": "add_room", "walls": made})
+			Game.add_coins(-cost)
+			set_tool("select")
+			select(made[0])
+			_after_change()
+		_drag = {}
+		return
 	if k == "draw":
 		if _preview and _preview.a.distance_to(_preview.b) > 0.3:
 			var s := _preview
@@ -506,12 +626,20 @@ func touch_up(pos: Vector2) -> void:
 	elif selected is Dictionary and _drag.has("before"):
 		var after := _state(selected)
 		if str(after) != str(_drag.before):
-			_push({"type": "state", "m": selected, "before": _drag.before, "after": after})
+			var entry := {"type": "state", "m": selected, "before": _drag.before, "after": after, "riders": []}
+			for r in _drag.get("riders", []):
+				(entry.riders as Array).append({"m": r.m, "before": r.state, "after": _state(r.m)})
+			_push(entry)
 			_after_change()
+		_check_overlap(selected)
+		_update_gizmo()
 	elif selected is BuiltStructure and _drag.has("sbefore"):
 		var after := (selected as BuiltStructure).to_dict()
 		if str(after) != str(_drag.sbefore):
-			_push({"type": "struct", "s": selected, "before": _drag.sbefore, "after": after})
+			var entry := {"type": "struct", "s": selected, "before": _drag.sbefore, "after": after, "joined": []}
+			for j in _drag.get("joined", []):
+				(entry.joined as Array).append({"s": j[0], "before": j[2], "after": (j[0] as BuiltStructure).to_dict()})
+			_push(entry)
 			_after_change()
 	_drag = {}
 
@@ -530,7 +658,12 @@ func tap(pos: Vector2) -> void:
 				select(duplicate_piece(p))
 				set_tool("select")
 				select(movables[movables.size() - 1])
+		"door", "window":
+			_add_opening(pos, tool)
 		_:
+			if fresh != null and is_same(selected, fresh) and (p == null or (fresh.place == "surface" and not is_same(p, fresh))):
+				_place_at(fresh, pos)
+				return
 			select(p)
 
 
@@ -560,8 +693,15 @@ func _plane_point(pos: Vector2, y: float) -> Vector3:
 func rotate_selected(step := TURN_STEP * 3.0) -> void:
 	if selected is Dictionary:
 		var before := _state(selected)
+		_drag = {}
+		_start_riders(selected)
 		_set_yaw(float(selected.yaw) + step)
-		_push({"type": "state", "m": selected, "before": before, "after": _state(selected)})
+		_carry_riders(selected)
+		var entry := {"type": "state", "m": selected, "before": before, "after": _state(selected), "riders": []}
+		for r in _drag.riders:
+			(entry.riders as Array).append({"m": r.m, "before": r.state, "after": _state(r.m)})
+		_drag = {}
+		_push(entry)
 		_after_change()
 
 
@@ -702,6 +842,8 @@ func _revert(e: Dictionary, back: bool) -> void:
 	match String(e.type):
 		"state":
 			_set_state(e.m, e.before if back else e.after)
+			for r in e.get("riders", []):
+				_set_state(r.m, r.before if back else r.after)
 			var m: Dictionary = e.m
 			if m.cat != "" and str(e.before.removed) != str(e.after.removed):
 				var price := int(catalog[m.cat].price)
@@ -737,8 +879,19 @@ func _revert(e: Dictionary, back: bool) -> void:
 			s.b = t.b
 			s.bend = t.bend
 			s.height = t.height
+			s.openings = t.openings
 			s.rebuild()
 			t.free()
+			for j in e.get("joined", []):
+				var o: BuiltStructure = j.s
+				var td := BuiltStructure.from_dict(j.before if back else j.after)
+				o.a = td.a
+				o.b = td.b
+				o.rebuild()
+				td.free()
+		"add_room":
+			for w in e.walls:
+				_revert({"type": "add_struct", "s": w}, back)
 	_update_gizmo()
 
 
@@ -776,6 +929,14 @@ func _make_gizmo() -> void:
 		_gizmo.add_child(h)
 		_handles[nm] = h
 	_gizmo.visible = false
+	_magnet_mark = MeshInstance3D.new()
+	var mt := TorusMesh.new()
+	mt.inner_radius = 0.13
+	mt.outer_radius = 0.19
+	_magnet_mark.mesh = mt
+	_magnet_mark.material_override = _flat(Color("f2b234"))
+	_magnet_mark.visible = false
+	add_child(_magnet_mark)
 
 
 static func _flat(c: Color) -> StandardMaterial3D:
@@ -813,6 +974,7 @@ func _update_gizmo() -> void:
 		_box.visible = true
 		_box.mesh = _box_lines(box)
 		_box.global_transform = Transform3D.IDENTITY
+		(_box.material_override as StandardMaterial3D).albedo_color = Color(0.93, 0.3, 0.25, 1.0) if overlap else Color(1, 1, 1, 0.9)
 		var yaw := float(selected.yaw)
 		var fx := Vector3(cos(yaw), 0, -sin(yaw))
 		var fz := Vector3(sin(yaw), 0, cos(yaw))
@@ -827,6 +989,7 @@ func _update_gizmo() -> void:
 	elif selected is BuiltStructure:
 		var s: BuiltStructure = selected
 		_ring.visible = false
+		(_box.material_override as StandardMaterial3D).albedo_color = Color(1, 1, 1, 0.9)
 		_box.visible = true
 		_box.mesh = _box_lines(s.aabb())
 		_box.global_transform = Transform3D.IDENTITY
@@ -900,12 +1063,22 @@ func _begin_handle(h: String, pos: Vector2) -> void:
 					"before": _state(selected)}
 			"lift":
 				_drag = {"kind": "lift", "y0": pos.y, "at0": selected.at, "before": _state(selected)}
+		_start_riders(selected)
 	elif selected is BuiltStructure:
 		var s: BuiltStructure = selected
 		var before := s.to_dict()
 		match h:
 			"a", "b":
-				_drag = {"kind": "wall_end" if s.kind == "wall" else "roof_corner", "which": h, "sbefore": before}
+				_drag = {"kind": "wall_end" if s.kind == "wall" else "roof_corner", "which": h, "sbefore": before, "joined": []}
+				if s.kind == "wall":
+					var end: Vector3 = s.a if h == "a" else s.b
+					for o in structures:
+						if o == s or o.kind != "wall":
+							continue
+						if o.a.distance_to(end) < 0.03:
+							(_drag.joined as Array).append([o, "a", o.to_dict()])
+						elif o.b.distance_to(end) < 0.03:
+							(_drag.joined as Array).append([o, "b", o.to_dict()])
 			"bend":
 				_drag = {"kind": "wall_bend", "sbefore": before}
 			"height":
@@ -1056,3 +1229,284 @@ func make_thumbs() -> void:
 		thumbs[id] = ImageTexture.create_from_image(vp.get_texture().get_image())
 		n.queue_free()
 	vp.queue_free()
+
+
+# ------------------------------------------------------------------ magnet walls
+var _caught := false
+
+
+## The straight runs of every wall in the house: [start, end, half thickness].
+func _wall_segments(exclude: Array) -> Array:
+	var segs := []
+	for s in structures:
+		if s.kind != "wall" or exclude.has(s) or s == _preview or _room_preview.has(s):
+			continue
+		var pts: PackedVector3Array = s.path()
+		for i in pts.size() - 1:
+			segs.append([pts[i], pts[i + 1], BuiltStructure.THICK * 0.5])
+	if not main.empty_lot:
+		var r: Dictionary = main.layout.room
+		var lo := Vector3(r.min[0], 0, r.min[1])
+		var hi := Vector3(r.max[0], 0, r.max[1])
+		var c := [lo, Vector3(hi.x, 0, lo.z), hi, Vector3(lo.x, 0, hi.z)]
+		for i in 4:
+			segs.append([c[i], c[(i + 1) % 4], 0.0])
+	return segs
+
+
+## Pulls a point onto a nearby wall end (strongest) or onto the face of a nearby wall,
+## like a magnet; otherwise onto the grid. Shows the gold ring where it clicked.
+func _magnet(g: Vector3, exclude: Array, show := false) -> Vector3:
+	g.y = 0.0
+	_caught = false
+	var best := Vector3.INF
+	var best_d := MAGNET_END
+	var segs := _wall_segments(exclude)
+	for sg in segs:
+		for e in [sg[0], sg[1]]:
+			var d := Vector2(g.x - e.x, g.z - e.z).length()
+			if d < best_d:
+				best_d = d
+				best = Vector3(e.x, 0, e.z)
+	if best == Vector3.INF:
+		best_d = MAGNET_LINE
+		for sg in segs:
+			var a: Vector3 = sg[0]
+			var b: Vector3 = sg[1]
+			var ab := b - a
+			var L := ab.length()
+			if L < 0.01:
+				continue
+			var t := clampf((g - a).dot(ab) / (L * L), 0.0, 1.0)
+			if snap:
+				t = clampf(snappedf(t * L, FINE * 2.0) / L, 0.0, 1.0)
+			var q := a + ab * t
+			var d := Vector2(g.x - q.x, g.z - q.z).length()
+			if d < best_d:
+				best_d = d
+				best = q
+	if best != Vector3.INF:
+		_caught = true
+		if show:
+			_magnet_mark.visible = true
+			_magnet_mark.global_position = best + Vector3(0, 0.03, 0)
+		return best
+	if show:
+		_magnet_mark.visible = false
+	return _snapped(g, null) if snap else g
+
+
+## Where the free end of a wall goes: onto a magnet if one is near, or squared up to 15° steps.
+func _wall_point(fixed: Vector3, g: Vector3, exclude: Array) -> Vector3:
+	var m := _magnet(g, exclude, true)
+	if _caught or not snap:
+		return m
+	var d := g - fixed
+	d.y = 0.0
+	if d.length() < 0.05:
+		return m
+	var ang := snappedf(atan2(d.z, d.x), TURN_STEP)
+	var L := maxf(GRID, snappedf(d.length(), GRID))
+	return fixed + Vector3(cos(ang), 0, sin(ang)) * L
+
+
+# ------------------------------------------------------------------ things ride along on furniture
+func _frame(m: Dictionary) -> Transform3D:
+	return Transform3D(Basis(Vector3.UP, float(m.yaw)), m.at)
+
+
+## Remembers the cups, books and pillows sitting on piece m, so they move with it.
+func _start_riders(m: Dictionary) -> void:
+	var riders := []
+	var box := world_aabb(m)
+	for o in movables:
+		if is_same(o, m) or o.removed or o.place != "surface":
+			continue
+		var ob := world_aabb(o)
+		var c := ob.get_center()
+		if c.x < box.position.x or c.x > box.end.x or c.z < box.position.z or c.z > box.end.z:
+			continue
+		if ob.position.y < box.position.y + 0.04 or ob.position.y > box.end.y + 0.05:
+			continue
+		riders.append({"m": o, "state": _state(o)})
+	_drag["riders"] = riders
+	_drag["frame0"] = _frame(m)
+
+
+func _carry_riders(m: Dictionary) -> void:
+	if not _drag.has("frame0"):
+		return
+	var f0: Transform3D = _drag.frame0
+	var dt := _frame(m) * f0.affine_inverse()
+	var dyaw := float(m.yaw) - f0.basis.get_euler().y
+	for r in _drag.riders:
+		var o: Dictionary = r.m
+		var st: Dictionary = r.state
+		o.at = dt * (st.at as Vector3)
+		o.yaw = float(st.yaw) + dyaw
+		apply(o)
+
+
+# ------------------------------------------------------------------ furniture against walls, bumps
+## Slides a piece flat against a wall it comes near and squares it up to the wall.
+func _flush_to_wall(m: Dictionary) -> void:
+	var best = null
+	var best_gap := 0.28
+	var box := world_aabb(m)
+	for sg in _wall_segments([]):
+		var a: Vector3 = sg[0]
+		var b: Vector3 = sg[1]
+		var d := b - a
+		var L := d.length()
+		if L < 0.3:
+			continue
+		var dir := d / L
+		var c := Vector3(box.get_center().x, 0, box.get_center().z)
+		var t := (c - a).dot(dir)
+		if t < -0.1 or t > L + 0.1:
+			continue
+		var n := Vector3(-dir.z, 0, dir.x)
+		var dist := (c - a).dot(n)
+		var ext := absf(n.x) * box.size.x * 0.5 + absf(n.z) * box.size.z * 0.5
+		var gap := absf(dist) - ext - float(sg[2])
+		if gap < best_gap and gap > -ext:
+			best_gap = gap
+			best = [dir, n, signf(dist) if absf(dist) > 0.001 else 1.0, a, float(sg[2])]
+	if best == null:
+		return
+	var dir: Vector3 = best[0]
+	var wall_yaw := atan2(-dir.z, dir.x)
+	var diff := wrapf(float(m.yaw) - wall_yaw, -PI * 0.25, PI * 0.25)
+	if absf(diff) < deg_to_rad(20.0) and absf(diff) > 0.0001:
+		m.yaw = float(m.yaw) - diff
+		apply(m)
+	box = world_aabb(m)
+	var n: Vector3 = best[1]
+	var side: float = best[2]
+	var c := Vector3(box.get_center().x, 0, box.get_center().z)
+	var ext := absf(n.x) * box.size.x * 0.5 + absf(n.z) * box.size.z * 0.5
+	var dist := (c - (best[3] as Vector3)).dot(n)
+	var gap := absf(dist) - ext - float(best[4])
+	m.at = (m.at as Vector3) - n * side * (gap - 0.01)
+
+
+## True when the piece pushes into another piece of furniture or a wall: the box turns red.
+func _check_overlap(m: Dictionary) -> void:
+	overlap = false
+	if m.place != "floor":
+		return
+	var box := world_aabb(m).grow(-0.04)
+	box.position.y = 0.0
+	box.size.y = 2.0
+	for o in movables:
+		if is_same(o, m) or o.removed or o.place != "floor":
+			continue
+		var ob := world_aabb(o).grow(-0.04)
+		ob.position.y = 0.0
+		ob.size.y = 2.0
+		if box.intersects(ob):
+			overlap = true
+			return
+	for s in structures:
+		for f in s.footprints():
+			var fb := AABB(Vector3(f[0] + 0.04, 0, f[1] + 0.04), Vector3(f[2] - f[0] - 0.08, 2.0, f[3] - f[1] - 0.08))
+			if box.intersects(fb):
+				overlap = true
+				return
+	if not main.empty_lot:
+		var r: Dictionary = main.layout.room
+		if box.position.x < r.min[0] or box.position.z < r.min[1] or box.end.x > r.max[0] or box.end.z > r.max[1]:
+			overlap = true
+
+
+# ------------------------------------------------------------------ doors and windows, tap to place
+## Cuts a door or a window into the wall you tapped; tapping one that is there takes it out.
+func _add_opening(pos: Vector2, kind: String) -> void:
+	var p = piece_at(pos)
+	if not (p is BuiltStructure) or p.kind != "wall":
+		message.emit("Tap a wall you built to add a %s" % kind)
+		return
+	var cam: Camera3D = main.rig.cam
+	var skip := []
+	for o in structures:
+		if not o.visible and o.body:
+			skip.append(o.body.get_rid())
+	var hit := _ray(cam.project_ray_origin(pos), cam.project_ray_normal(pos), skip)
+	if hit.is_empty():
+		return
+	var s: BuiltStructure = p
+	var before := s.to_dict()
+	var at := s.along(hit.position)
+	for o in s.openings:
+		if absf(at - float(o.at)) < float(o.width) * 0.5:
+			s.openings.erase(o)
+			s.rebuild()
+			_push({"type": "struct", "s": s, "before": before, "after": s.to_dict()})
+			Game.add_coins(40)
+			_after_change()
+			return
+	var w := 0.92 if kind == "door" else 1.1
+	var h := minf(2.1 if kind == "door" else 1.25, s.height - 0.25)
+	var sill := 0.0 if kind == "door" else 0.85
+	var L := s.length()
+	if L < w + 0.3:
+		message.emit("That wall is too short for a %s" % kind)
+		return
+	at = clampf(snappedf(at, FINE) if snap else at, w * 0.5 + 0.12, L - w * 0.5 - 0.12)
+	for o in s.openings:
+		if absf(at - float(o.at)) < (w + float(o.width)) * 0.5 + 0.1:
+			message.emit("There's no room there")
+			return
+	s.openings.append({"kind": kind, "at": at, "width": w, "height": h, "sill": sill})
+	s.rebuild()
+	_push({"type": "struct", "s": s, "before": before, "after": s.to_dict()})
+	Game.add_coins(-(90 if kind == "door" else 70))
+	_after_change()
+
+
+## Puts a piece you just bought where you tapped: on the floor, or on a table, shelf or the sofa.
+func _place_at(m: Dictionary, pos: Vector2) -> void:
+	var cam: Camera3D = main.rig.cam
+	var g := Vector3.INF
+	if m.place == "surface":
+		var ex := []
+		for bd in m.bodies:
+			ex.append((bd[0] as StaticBody3D).get_rid())
+		var hit := _ray(cam.project_ray_origin(pos), cam.project_ray_normal(pos), ex)
+		g = hit.position if not hit.is_empty() else _floor_point(pos)
+	else:
+		g = _floor_point(pos)
+	if g == Vector3.INF:
+		return
+	var before := _state(m)
+	var p := Vector3(g.x, 0, g.z)
+	if snap:
+		p = _snapped(p, m)
+	p.y = _ground_under(p, m) if m.place == "surface" else (m.at as Vector3).y
+	m.at = p
+	if snap and m.place == "floor":
+		_flush_to_wall(m)
+	apply(m)
+	_push({"type": "state", "m": m, "before": before, "after": _state(m)})
+	_check_overlap(m)
+	_update_gizmo()
+	_after_change()
+
+
+## True when both ends of wall w lie along one of the walls in segs.
+func _on_a_wall(w: BuiltStructure, segs: Array) -> bool:
+	for sg in segs:
+		var a: Vector3 = sg[0]
+		var b: Vector3 = sg[1]
+		var ab := b - a
+		var L2 := ab.length_squared()
+		if L2 < 0.0001:
+			continue
+		var ok := true
+		for p in [w.a, w.b]:
+			var t := clampf((p - a).dot(ab) / L2, 0.0, 1.0)
+			if (a + ab * t).distance_to(p) > 0.05:
+				ok = false
+		if ok:
+			return true
+	return false

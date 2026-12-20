@@ -1311,6 +1311,679 @@
   0.0,
   0.6
  ],
+ "items": [
+  {
+   "node": "ITEM_1",
+   "label": "Magazines",
+   "from": "FURN_coffeetable",
+   "base_z": 0.152,
+   "size": [
+    0.237,
+    0.026,
+    0.302
+   ]
+  },
+  {
+   "node": "ITEM_2",
+   "label": "Basket of yarn",
+   "from": "FURN_coffeetable",
+   "base_z": 0.15,
+   "size": [
+    0.226,
+    0.118,
+    0.226
+   ]
+  },
+  {
+   "node": "ITEM_3",
+   "label": "Tea set",
+   "from": "FURN_coffeetable",
+   "base_z": 0.425,
+   "size": [
+    0.348,
+    0.191,
+    0.377
+   ]
+  },
+  {
+   "node": "ITEM_4",
+   "label": "Teacup",
+   "from": "FURN_coffeetable",
+   "base_z": 0.425,
+   "size": [
+    0.139,
+    0.06,
+    0.136
+   ]
+  },
+  {
+   "node": "ITEM_5",
+   "label": "Teacup",
+   "from": "FURN_coffeetable",
+   "base_z": 0.425,
+   "size": [
+    0.139,
+    0.06,
+    0.136
+   ]
+  },
+  {
+   "node": "ITEM_6",
+   "label": "Plate of biscuits",
+   "from": "FURN_coffeetable",
+   "base_z": 0.425,
+   "size": [
+    0.17,
+    0.037,
+    0.17
+   ]
+  },
+  {
+   "node": "ITEM_7",
+   "label": "Books",
+   "from": "FURN_coffeetable",
+   "base_z": 0.425,
+   "size": [
+    0.281,
+    0.028,
+    0.311
+   ]
+  },
+  {
+   "node": "ITEM_8",
+   "label": "Book and glasses",
+   "from": "FURN_coffeetable",
+   "base_z": 0.4574,
+   "size": [
+    0.146,
+    0.016,
+    0.142
+   ]
+  },
+  {
+   "node": "ITEM_9",
+   "label": "Candle",
+   "from": "FURN_coffeetable",
+   "base_z": 0.425,
+   "size": [
+    0.076,
+    0.101,
+    0.076
+   ]
+  },
+  {
+   "node": "ITEM_10",
+   "label": "Book",
+   "from": "FURN_nightstand",
+   "base_z": 0.254,
+   "size": [
+    0.203,
+    0.022,
+    0.16
+   ]
+  },
+  {
+   "node": "ITEM_11",
+   "label": "Magazines",
+   "from": "FURN_nightstand",
+   "base_z": 0.281,
+   "size": [
+    0.186,
+    0.058,
+    0.162
+   ]
+  },
+  {
+   "node": "ITEM_12",
+   "label": "Globe lamp",
+   "from": "FURN_nightstand",
+   "base_z": -0.0001,
+   "size": [
+    0.252,
+    0.885,
+    0.323
+   ]
+  },
+  {
+   "node": "ITEM_13",
+   "label": "Alarm clock",
+   "from": "FURN_nightstand",
+   "base_z": 0.5282,
+   "size": [
+    0.106,
+    0.142,
+    0.063
+   ]
+  },
+  {
+   "node": "ITEM_14",
+   "label": "Glass of water",
+   "from": "FURN_nightstand",
+   "base_z": 0.53,
+   "size": [
+    0.068,
+    0.1,
+    0.068
+   ]
+  },
+  {
+   "node": "ITEM_15",
+   "label": "Mug",
+   "from": "FURN_nightstand",
+   "base_z": 0.53,
+   "size": [
+    0.104,
+    0.099,
+    0.1
+   ]
+  },
+  {
+   "node": "ITEM_16",
+   "label": "Pot plant",
+   "from": "FURN_dresser",
+   "base_z": 0.79,
+   "size": [
+    0.419,
+    0.296,
+    0.41
+   ]
+  },
+  {
+   "node": "ITEM_17",
+   "label": "Vase of pampas",
+   "from": "FURN_dresser",
+   "base_z": 0.79,
+   "size": [
+    0.329,
+    0.663,
+    0.21
+   ]
+  },
+  {
+   "node": "ITEM_18",
+   "label": "Photo and books",
+   "from": "FURN_dresser",
+   "base_z": 0.7905,
+   "size": [
+    0.261,
+    0.263,
+    0.228
+   ]
+  },
+  {
+   "node": "ITEM_19",
+   "label": "Trinket dish",
+   "from": "FURN_dresser",
+   "base_z": 0.79,
+   "size": [
+    0.11,
+    0.016,
+    0.11
+   ]
+  },
+  {
+   "node": "ITEM_20",
+   "label": "Laptop",
+   "from": "FURN_desk",
+   "base_z": 0.7625,
+   "size": [
+    0.295,
+    0.244,
+    0.36
+   ]
+  },
+  {
+   "node": "ITEM_21",
+   "label": "Pot plant",
+   "from": "FURN_desk",
+   "base_z": 0.76,
+   "size": [
+    0.321,
+    0.226,
+    0.327
+   ]
+  },
+  {
+   "node": "ITEM_22",
+   "label": "Desk lamp",
+   "from": "FURN_desk",
+   "base_z": -0.0001,
+   "size": [
+    0.326,
+    1.135,
+    0.368
+   ]
+  },
+  {
+   "node": "ITEM_23",
+   "label": "Pencil cup",
+   "from": "FURN_desk",
+   "base_z": 0.76,
+   "size": [
+    0.076,
+    0.209,
+    0.072
+   ]
+  },
+  {
+   "node": "ITEM_24",
+   "label": "Sketchbook",
+   "from": "FURN_desk",
+   "base_z": 0.7596,
+   "size": [
+    0.255,
+    0.017,
+    0.376
+   ]
+  },
+  {
+   "node": "ITEM_25",
+   "label": "Phone",
+   "from": "FURN_desk",
+   "base_z": 0.7605,
+   "size": [
+    0.124,
+    0.01,
+    0.164
+   ]
+  },
+  {
+   "node": "ITEM_26",
+   "label": "Books",
+   "from": "FURN_bookshelf",
+   "base_z": 0.0675,
+   "size": [
+    0.199,
+    0.271,
+    0.03
+   ]
+  },
+  {
+   "node": "ITEM_27",
+   "label": "Books",
+   "from": "FURN_bookshelf",
+   "base_z": 0.0667,
+   "size": [
+    0.242,
+    0.328,
+    0.524
+   ]
+  },
+  {
+   "node": "ITEM_28",
+   "label": "Books",
+   "from": "FURN_bookshelf",
+   "base_z": 0.0675,
+   "size": [
+    0.241,
+    0.285,
+    0.077
+   ]
+  },
+  {
+   "node": "ITEM_29",
+   "label": "Books",
+   "from": "FURN_bookshelf",
+   "base_z": 0.067,
+   "size": [
+    0.234,
+    0.324,
+    0.385
+   ]
+  },
+  {
+   "node": "ITEM_30",
+   "label": "Books",
+   "from": "FURN_bookshelf",
+   "base_z": 0.4965,
+   "size": [
+    0.24,
+    0.337,
+    0.179
+   ]
+  },
+  {
+   "node": "ITEM_31",
+   "label": "Books",
+   "from": "FURN_bookshelf",
+   "base_z": 0.4972,
+   "size": [
+    0.224,
+    0.326,
+    0.144
+   ]
+  },
+  {
+   "node": "ITEM_32",
+   "label": "Pot plant",
+   "from": "FURN_bookshelf",
+   "base_z": 0.4975,
+   "size": [
+    0.262,
+    0.313,
+    0.289
+   ]
+  },
+  {
+   "node": "ITEM_33",
+   "label": "Books",
+   "from": "FURN_bookshelf",
+   "base_z": 0.4961,
+   "size": [
+    0.239,
+    0.318,
+    0.567
+   ]
+  },
+  {
+   "node": "ITEM_34",
+   "label": "Books",
+   "from": "FURN_bookshelf",
+   "base_z": 0.9371,
+   "size": [
+    0.239,
+    0.338,
+    0.498
+   ]
+  },
+  {
+   "node": "ITEM_35",
+   "label": "Books",
+   "from": "FURN_bookshelf",
+   "base_z": 0.9375,
+   "size": [
+    0.241,
+    0.235,
+    0.041
+   ]
+  },
+  {
+   "node": "ITEM_36",
+   "label": "Books",
+   "from": "FURN_bookshelf",
+   "base_z": 0.9375,
+   "size": [
+    0.236,
+    0.326,
+    0.475
+   ]
+  },
+  {
+   "node": "ITEM_37",
+   "label": "Books",
+   "from": "FURN_bookshelf",
+   "base_z": 1.3765,
+   "size": [
+    0.222,
+    0.32,
+    0.352
+   ]
+  },
+  {
+   "node": "ITEM_38",
+   "label": "Pot plant",
+   "from": "FURN_bookshelf",
+   "base_z": 1.3775,
+   "size": [
+    0.269,
+    0.339,
+    0.718
+   ]
+  },
+  {
+   "node": "ITEM_39",
+   "label": "Books",
+   "from": "FURN_bookshelf",
+   "base_z": 1.3775,
+   "size": [
+    0.229,
+    0.229,
+    0.05
+   ]
+  },
+  {
+   "node": "ITEM_40",
+   "label": "Books",
+   "from": "FURN_bookshelf",
+   "base_z": 1.8175,
+   "size": [
+    0.24,
+    0.328,
+    0.542
+   ]
+  },
+  {
+   "node": "ITEM_41",
+   "label": "Books",
+   "from": "FURN_bookshelf",
+   "base_z": 1.8175,
+   "size": [
+    0.239,
+    0.333,
+    0.241
+   ]
+  },
+  {
+   "node": "ITEM_42",
+   "label": "Books",
+   "from": "FURN_bookshelf",
+   "base_z": 1.8163,
+   "size": [
+    0.23,
+    0.32,
+    0.374
+   ]
+  },
+  {
+   "node": "ITEM_43",
+   "label": "Decor",
+   "from": "FURN_kitchen",
+   "base_z": 0.97,
+   "size": [
+    0.021,
+    0.189,
+    0.16
+   ]
+  },
+  {
+   "node": "ITEM_44",
+   "label": "Dish rack",
+   "from": "FURN_kitchen",
+   "base_z": 0.9271,
+   "size": [
+    0.226,
+    0.194,
+    0.255
+   ]
+  },
+  {
+   "node": "ITEM_45",
+   "label": "Decor",
+   "from": "FURN_kitchen",
+   "base_z": 0.971,
+   "size": [
+    0.068,
+    0.068,
+    0.006
+   ]
+  },
+  {
+   "node": "ITEM_46",
+   "label": "Kettle",
+   "from": "FURN_kitchen",
+   "base_z": 0.962,
+   "size": [
+    0.232,
+    0.216,
+    0.16
+   ]
+  },
+  {
+   "node": "ITEM_47",
+   "label": "Cooking pot",
+   "from": "FURN_kitchen",
+   "base_z": 0.962,
+   "size": [
+    0.24,
+    0.165,
+    0.188
+   ]
+  },
+  {
+   "node": "ITEM_48",
+   "label": "Fruit bowl",
+   "from": "FURN_kitchen",
+   "base_z": 0.92,
+   "size": [
+    0.22,
+    0.137,
+    0.218
+   ]
+  },
+  {
+   "node": "ITEM_49",
+   "label": "Jar",
+   "from": "FURN_kitchen",
+   "base_z": 1.615,
+   "size": [
+    0.09,
+    0.162,
+    0.092
+   ]
+  },
+  {
+   "node": "ITEM_50",
+   "label": "Jar",
+   "from": "FURN_kitchen",
+   "base_z": 1.615,
+   "size": [
+    0.102,
+    0.193,
+    0.104
+   ]
+  },
+  {
+   "node": "ITEM_51",
+   "label": "Jar",
+   "from": "FURN_kitchen",
+   "base_z": 1.615,
+   "size": [
+    0.09,
+    0.222,
+    0.092
+   ]
+  },
+  {
+   "node": "ITEM_52",
+   "label": "Jar",
+   "from": "FURN_kitchen",
+   "base_z": 1.615,
+   "size": [
+    0.102,
+    0.163,
+    0.104
+   ]
+  },
+  {
+   "node": "ITEM_53",
+   "label": "Jar",
+   "from": "FURN_kitchen",
+   "base_z": 1.615,
+   "size": [
+    0.09,
+    0.192,
+    0.092
+   ]
+  },
+  {
+   "node": "ITEM_54",
+   "label": "Mug",
+   "from": "FURN_kitchen",
+   "base_z": 1.615,
+   "size": [
+    0.08,
+    0.09,
+    0.11
+   ]
+  },
+  {
+   "node": "ITEM_55",
+   "label": "Sun pillow",
+   "from": "FURN_sofa",
+   "base_z": 0.3938,
+   "size": [
+    0.222,
+    0.543,
+    0.559
+   ]
+  },
+  {
+   "node": "ITEM_56",
+   "label": "Striped pillow",
+   "from": "FURN_sofa",
+   "base_z": 0.4322,
+   "size": [
+    0.211,
+    0.506,
+    0.474
+   ]
+  },
+  {
+   "node": "ITEM_57",
+   "label": "Dotty pillow",
+   "from": "FURN_sofa",
+   "base_z": 0.4055,
+   "size": [
+    0.209,
+    0.481,
+    0.459
+   ]
+  },
+  {
+   "node": "ITEM_58",
+   "label": "Knitted throw",
+   "from": "FURN_sofa",
+   "base_z": 0.2524,
+   "size": [
+    0.466,
+    0.426,
+    0.247
+   ]
+  },
+  {
+   "node": "ITEM_59",
+   "label": "Mustard pillow",
+   "from": "FURN_bed",
+   "base_z": 0.4678,
+   "size": [
+    0.632,
+    0.224,
+    0.313
+   ]
+  },
+  {
+   "node": "ITEM_60",
+   "label": "Plum pillow",
+   "from": "FURN_bed",
+   "base_z": 0.4678,
+   "size": [
+    0.632,
+    0.224,
+    0.313
+   ]
+  },
+  {
+   "node": "ITEM_61",
+   "label": "Little pillow",
+   "from": "FURN_bed",
+   "base_z": 0.5156,
+   "size": [
+    0.434,
+    0.169,
+    0.299
+   ]
+  }
+ ],
  "window": {
   "center": [
    3.0,

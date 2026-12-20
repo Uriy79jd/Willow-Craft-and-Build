@@ -66,6 +66,7 @@ var _face_goal := {}
 var _blink_wait := 2.5
 var _blink_t := -1.0
 var _wave_t := 0.0
+var _was_paused := false
 var skeleton: Skeleton3D
 var _fix := []          # joint correctives: {meshes, shape names, bone, rest, swing, rad}
 var outfit := "Everyday"
@@ -458,7 +459,22 @@ func _process(delta: float) -> void:
 	if skeleton and not _fix.is_empty():
 		_update_correctives()
 	if paused:
+		# a pause (or build mode) never leaves her frozen halfway through the hello wave, or halfway
+		# through a blend into another pose (a paused player never finishes blending)
+		if not _was_paused and anim:
+			var target := String(anim.current_animation)
+			var at := anim.current_animation_position
+			if _wave_t > 0.0 or target == "Wave" or target == "":
+				_wave_t = 0.0
+				target = "Idle"
+				at = 0.0
+			if anim.has_animation(target):
+				anim.stop()
+				anim.play(target, 0.0)
+				anim.seek(at, true)
+		_was_paused = true
 		return
+	_was_paused = false
 	match state:
 		State.WALK:
 			_walk(delta)

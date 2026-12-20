@@ -477,7 +477,7 @@ def coffee_table(b, C, tx, ty, book_mats, page_mat):
            0.0025, C["silver"], seg=5)
     b.sphere((sc[0] + 0.004, sc[1] + 0.002, pz + 0.033), (0.01, 0.007, 0.003), C["silver"], seg=8, rings=5)
     # two cups on saucers with handles and tea in them
-    for (dx, dy, m) in ((0.15, 0.2, C["china_b"]), (-0.12, 0.25, C["china"])):
+    for (dx, dy, m) in ((0.17, 0.14, C["china_b"]), (-0.12, 0.18, C["china"])):
         c = (tx + dx, ty + dy, tz)
         b.lathe(c, [(0.0, 0.0), (0.06, 0.0), (0.068, 0.006), (0.066, 0.009), (0.035, 0.006), (0.0, 0.006)], m, seg=28)
         cz = tz + 0.006
@@ -500,7 +500,7 @@ def coffee_table(b, C, tx, ty, book_mats, page_mat):
             f.material_index = b._mi(C["biscuit"])
         uv_top(b, tops, c, 0.06)
     # the book she was reading, open face down? no: closed with a ribbon, reading glasses on top
-    bk = (tx + 0.12, ty + 0.35, tz)
+    bk = (tx + 0.14, ty + 0.38, tz)
     import mathutils
     R = mathutils.Matrix.Rotation(0.3, 3, "Z")
     cov = book_mats[4]

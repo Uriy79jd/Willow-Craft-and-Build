@@ -53,6 +53,7 @@ func _ready() -> void:
 	_build_more()
 	build.selection_changed.connect(_on_selection)
 	build.tool_changed.connect(_on_tool)
+	build.message.connect(_flash)
 	Game.coins_changed.connect(_on_coins)
 	get_viewport().size_changed.connect(_layout)
 	_on_coins()
@@ -181,10 +182,11 @@ func _open_cat(cat: String) -> void:
 	for c in grid.get_children():
 		c.queue_free()
 	if cat == "Build":
-		for t in [["wall_plaster", "walls", "Plaster wall"], ["wall_brick", "walls", "Brick wall"], ["roof", "flatroof", "Flat roof"]]:
+		for t in [["room", "room", "Room"], ["wall_plaster", "walls", "Plaster wall"], ["wall_brick", "walls", "Brick wall"],
+				["door", "door", "Door"], ["window", "window", "Window"], ["roof", "flatroof", "Flat roof"]]:
 			_tile(icon(t[1]), String(t[2]), "", func(): _start_struct(String(t[0])))
 		var note := Label.new()
-		note.text = "Drag on the floor to draw.\nDrag a wall's blue dot to curve it,\nthe red arrow to make it taller."
+		note.text = "Drag on the floor to draw. Wall ends click\ntogether like magnets (the gold ring).\nDrag a wall's blue dot to curve it,\nthe red arrow to make it taller."
 		note.add_theme_font_size_override("font_size", 15)
 		note.autowrap_mode = TextServer.AUTOWRAP_WORD
 		note.custom_minimum_size = Vector2(300, 0)
@@ -237,7 +239,13 @@ func _buy(id: String) -> void:
 
 
 func _start_struct(kind: String) -> void:
-	if kind.begins_with("wall"):
+	if kind == "room":
+		build.set_tool("room")
+		_flash("Drag corner to corner for a room with four walls")
+	elif kind == "door" or kind == "window":
+		build.set_tool(kind)
+		_flash("Tap a wall you built to put in a %s. Tap it again to take it out" % kind)
+	elif kind.begins_with("wall"):
 		build.wall_style = "brick" if kind == "wall_brick" else "plaster"
 		build.set_tool("wall")
 		_flash("Drag on the floor to draw the wall")

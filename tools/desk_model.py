@@ -179,7 +179,7 @@ def desk(b, C, x0, x1, y0, y1, plant):
     b.tube(LV.bez([(bx + 0.04, by + 0.03, top + 0.01), (bx + 0.08, by + 0.15, top), (x1 - 0.02, by + 0.18, 0.7),
                    (x1 + 0.01, by + 0.2, 0.0)], 14), 0.0028, C["cord"], seg=4)
     # pencil cup with pencils and a brush
-    px_, py_ = cx + 0.18, cy - 0.27
+    px_, py_ = cx + 0.2, cy - 0.2
     b.lathe((px_, py_, top), [(0.0, 0.0), (0.035, 0.0), (0.036, 0.1), (0.032, 0.1), (0.031, 0.006), (0.0, 0.006)],
             C["teapot"], seg=20)
     rnd = random.Random(8)
@@ -196,7 +196,7 @@ def desk(b, C, x0, x1, y0, y1, plant):
         else:
             b.tube([tip, tip + dvec * 0.018], 0.0045, C["wax"], seg=6, r_end=0.001)
     # open sketchbook with drawings, and a phone
-    sk = Vector((cx - 0.13, cy - 0.33, top))
+    sk = Vector((cx - 0.16, cy - 0.41, top))
     for s in (-1, 1):
         rot = 0.15
         c = sk + Matrix.Rotation(rot, 3, "Z") @ Vector((0, s * 0.085, 0.006 + 0.004 * (s > 0)))
@@ -208,8 +208,8 @@ def desk(b, C, x0, x1, y0, y1, plant):
                 p = Matrix.Rotation(-rot, 3, "Z") @ (l.vert.co - sk)
                 l[b.uv].uv = (p.y / 0.34 + 0.5, p.x / 0.2 + 0.5)
     b.box(tuple(sk + Vector((0, 0, 0.002))), (0.205, 0.35, 0.004), C["mag2"], bevel=0.001, rot=0.15)
-    b.rbox((cx - 0.15, cy + 0.12, top + 0.005), (0.075, 0.15, 0.009), 0.008, C["phone"], cuts=2, rot=(0, 0, -0.4))
-    b.rbox((cx - 0.15, cy + 0.12, top + 0.0095), (0.065, 0.135, 0.001), 0.006, C["phone_s"], cuts=2, rot=(0, 0, -0.4))
+    b.rbox((cx - 0.17, cy + 0.29, top + 0.005), (0.075, 0.15, 0.009), 0.008, C["phone"], cuts=2, rot=(0, 0, -0.4))
+    b.rbox((cx - 0.17, cy + 0.29, top + 0.0095), (0.065, 0.135, 0.001), 0.006, C["phone_s"], cuts=2, rot=(0, 0, -0.4))
     # sticky notes stuck along the back of the laptop lid
     for k, (yy, zz, m) in enumerate(((cy - 0.12, 0.93, C["note_y"]), (cy + 0.1, 0.96, C["note_p"]))):
         c = sc + R @ Vector((0.014, yy - cy, zz - 0.89))

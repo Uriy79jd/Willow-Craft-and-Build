@@ -299,7 +299,7 @@ def dresser(b, C, x0, x1, y0, y1, plant):
                            (dx + 0.06, y0 - 0.05, z - 0.065), (dx + 0.07, y0 - 0.024, z - 0.02)], 12), 0.005, C["brass"], seg=6)
     top = 0.79
     plant(b, x0 + 0.2, cy, top, 1.0, "leafy")
-    plant(b, x0 + 0.42, cy + 0.02, top, 0.8, "cactus")
+    plant(b, x0 + 0.5, cy + 0.02, top, 0.8, "cactus")
     # stacked books with page edges
     for i in range(3):
         m = C["mag%d" % (i + 1)]
@@ -307,7 +307,7 @@ def dresser(b, C, x0, x1, y0, y1, plant):
         b.box((x1 - 0.25, cy, z), (0.26 - i * 0.02, 0.19, 0.033), m, bevel=0.004, rot=0.1 * i)
         b.box((x1 - 0.25 + 0.006, cy, z), (0.25 - i * 0.02, 0.185, 0.027), C["pages"], rot=0.1 * i)
     # a framed photo leaning on its stand
-    pf = Vector((x1 - 0.25, cy + 0.06, top + 0.105 + 0.11))
+    pf = Vector((x1 - 0.25, cy + 0.06, top + 0.1835))
     b.box(tuple(pf), (0.13, 0.016, 0.16), C["walnut"], bevel=0.004, rot=(-0.12, 0, 0.15))
     from mathutils import Euler
     R = Euler((-0.12, 0, 0.15)).to_matrix()
@@ -346,7 +346,7 @@ def dresser(b, C, x0, x1, y0, y1, plant):
                 b.sphere(tuple(p + off), (r, r, r * 1.6), C["pampas"], seg=8, rings=6,
                          rot=(0, math.acos(max(-1, min(1, d.z))), math.atan2(d.y, d.x)))
     # a trinket dish with a ring and a string of pearls
-    tdx, tdy = x0 + 0.62, cy - 0.06
+    tdx, tdy = x1 - 0.25, cy - 0.16
     b.lathe((tdx, tdy, top), [(0.0, 0.0), (0.04, 0.0), (0.055, 0.012), (0.052, 0.015), (0.038, 0.006), (0.0, 0.006)],
             C["dish"], seg=24)
     b.tube([Vector((tdx + 0.01 + 0.011 * math.cos(2 * math.pi * k / 16), tdy + 0.011 * math.sin(2 * math.pi * k / 16), top + 0.01))
