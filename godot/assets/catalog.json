@@ -1,0 +1,310 @@
+{
+ "items": [
+  {
+   "id": "sofa",
+   "label": "Velvet sofa",
+   "category": "Furniture",
+   "price": 850,
+   "place": "floor",
+   "node": "CAT_sofa",
+   "size": [
+    0.862,
+    0.939,
+    2.071
+   ]
+  },
+  {
+   "id": "chair",
+   "label": "Oak chair",
+   "category": "Furniture",
+   "price": 160,
+   "place": "floor",
+   "node": "CAT_chair",
+   "size": [
+    0.489,
+    1.025,
+    0.478
+   ]
+  },
+  {
+   "id": "coffeetable",
+   "label": "Oak coffee table",
+   "category": "Furniture",
+   "price": 240,
+   "place": "floor",
+   "node": "CAT_coffeetable",
+   "size": [
+    0.65,
+    0.427,
+    1.003
+   ]
+  },
+  {
+   "id": "nightstand",
+   "label": "Walnut nightstand",
+   "category": "Furniture",
+   "price": 190,
+   "place": "floor",
+   "node": "CAT_nightstand",
+   "size": [
+    0.53,
+    0.536,
+    0.49
+   ]
+  },
+  {
+   "id": "dresser",
+   "label": "Walnut dresser",
+   "category": "Furniture",
+   "price": 420,
+   "place": "floor",
+   "node": "CAT_dresser",
+   "size": [
+    1.22,
+    0.79,
+    0.488
+   ]
+  },
+  {
+   "id": "floorlamp",
+   "label": "Globe floor lamp",
+   "category": "Lighting",
+   "price": 210,
+   "place": "floor",
+   "node": "CAT_floorlamp",
+   "size": [
+    0.42,
+    1.772,
+    0.466
+   ]
+  },
+  {
+   "id": "tablelamp",
+   "label": "Globe table lamp",
+   "category": "Lighting",
+   "price": 95,
+   "place": "surface",
+   "node": "CAT_tablelamp",
+   "size": [
+    0.269,
+    0.36,
+    0.256
+   ]
+  },
+  {
+   "id": "pillow_sun",
+   "label": "Sun pillow",
+   "category": "Decor",
+   "price": 35,
+   "place": "surface",
+   "node": "CAT_pillow_sun",
+   "size": [
+    0.423,
+    0.198,
+    0.423
+   ]
+  },
+  {
+   "id": "pillow_stripe",
+   "label": "Striped pillow",
+   "category": "Decor",
+   "price": 35,
+   "place": "surface",
+   "node": "CAT_pillow_stripe",
+   "size": [
+    0.423,
+    0.198,
+    0.423
+   ]
+  },
+  {
+   "id": "pillow_dots",
+   "label": "Dotty pillow",
+   "category": "Decor",
+   "price": 35,
+   "place": "surface",
+   "node": "CAT_pillow_dots",
+   "size": [
+    0.423,
+    0.198,
+    0.423
+   ]
+  },
+  {
+   "id": "vase",
+   "label": "Vase of pampas",
+   "category": "Decor",
+   "price": 60,
+   "place": "surface",
+   "node": "CAT_vase",
+   "size": [
+    0.421,
+    0.663,
+    0.246
+   ]
+  },
+  {
+   "id": "bookphoto",
+   "label": "Books and photo",
+   "category": "Decor",
+   "price": 40,
+   "place": "surface",
+   "node": "CAT_bookphoto",
+   "size": [
+    0.261,
+    0.294,
+    0.228
+   ]
+  },
+  {
+   "id": "clock",
+   "label": "Alarm clock",
+   "category": "Decor",
+   "price": 30,
+   "place": "surface",
+   "node": "CAT_clock",
+   "size": [
+    0.106,
+    0.142,
+    0.063
+   ]
+  },
+  {
+   "id": "candle",
+   "label": "Candle jar",
+   "category": "Decor",
+   "price": 15,
+   "place": "surface",
+   "node": "CAT_candle",
+   "size": [
+    0.076,
+    0.101,
+    0.076
+   ]
+  },
+  {
+   "id": "teaset",
+   "label": "Tea set on a tray",
+   "category": "Decor",
+   "price": 75,
+   "place": "surface",
+   "node": "CAT_teaset",
+   "size": [
+    0.348,
+    0.191,
+    0.377
+   ]
+  },
+  {
+   "id": "cup",
+   "label": "Teacup and saucer",
+   "category": "Decor",
+   "price": 12,
+   "place": "surface",
+   "node": "CAT_cup",
+   "size": [
+    0.193,
+    0.06,
+    0.164
+   ]
+  },
+  {
+   "id": "biscuits",
+   "label": "Plate of biscuits",
+   "category": "Decor",
+   "price": 10,
+   "place": "surface",
+   "node": "CAT_biscuits",
+   "size": [
+    0.199,
+    0.06,
+    0.195
+   ]
+  },
+  {
+   "id": "mug",
+   "label": "Glazed mug",
+   "category": "Decor",
+   "price": 14,
+   "place": "surface",
+   "node": "CAT_mug",
+   "size": [
+    0.121,
+    0.098,
+    0.085
+   ]
+  },
+  {
+   "id": "monstera",
+   "label": "Monstera",
+   "category": "Plants",
+   "price": 120,
+   "place": "floor",
+   "node": "CAT_monstera",
+   "size": [
+    1.081,
+    2.434,
+    0.928
+   ]
+  },
+  {
+   "id": "leafy",
+   "label": "Heart-leaf plant",
+   "category": "Plants",
+   "price": 30,
+   "place": "surface",
+   "node": "CAT_leafy",
+   "size": [
+    0.378,
+    0.295,
+    0.4
+   ]
+  },
+  {
+   "id": "cactus",
+   "label": "Little cactus",
+   "category": "Plants",
+   "price": 22,
+   "place": "surface",
+   "node": "CAT_cactus",
+   "size": [
+    0.198,
+    0.376,
+    0.198
+   ]
+  },
+  {
+   "id": "rug_living",
+   "label": "Wool rug",
+   "category": "Rugs",
+   "price": 180,
+   "place": "rug",
+   "node": "CAT_rug_living",
+   "size": [
+    2.51,
+    0.012,
+    2.4
+   ]
+  },
+  {
+   "id": "rug_bed",
+   "label": "Bedroom rug",
+   "category": "Rugs",
+   "price": 150,
+   "place": "rug",
+   "node": "CAT_rug_bed",
+   "size": [
+    2.41,
+    0.012,
+    1.6
+   ]
+  }
+ ],
+ "categories": [
+  "Furniture",
+  "Lighting",
+  "Decor",
+  "Plants",
+  "Rugs"
+ ]
+}

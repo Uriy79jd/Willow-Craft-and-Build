@@ -768,6 +768,10 @@ bpy.ops.export_scene.gltf(filepath=glb, export_format="GLB", export_apply=True, 
                           export_cameras=False, export_yup=True)
 print("exported", glb, os.path.getsize(glb) // 1024, "KB")
 
+# ------------------------------------------------------------------ build-mode catalog
+import catalog_build  # noqa: E402
+catalog_build.build(Builder, mat, os.environ["TEX_DIR"], potted_plant, ROOT)
+
 # ------------------------------------------------------------------ preview render
 if "--render" in sys.argv:
     sun = bpy.data.lights.new("Sun", "SUN")

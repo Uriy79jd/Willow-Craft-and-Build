@@ -1,0 +1,175 @@
+{
+ "lots": [
+  {
+   "id": "juniper",
+   "name": "Juniper's loft",
+   "house": "HOUSE_juniper",
+   "lot": "LOT_juniper",
+   "center": [
+    20.0,
+    0.6,
+    -10.0
+   ],
+   "front": [
+    1.0,
+    0.0,
+    -0.0
+   ],
+   "size": [
+    11.0,
+    11.0
+   ],
+   "residents": "Juniper",
+   "kind": "loft"
+  },
+  {
+   "id": "maple",
+   "name": "Maple cottage",
+   "house": "HOUSE_maple",
+   "lot": "LOT_maple",
+   "center": [
+    20.0,
+    0.6,
+    10.0
+   ],
+   "front": [
+    1.0,
+    0.0,
+    -0.0
+   ],
+   "size": [
+    11.0,
+    11.0
+   ],
+   "residents": "",
+   "kind": "cottage"
+  },
+  {
+   "id": "clover",
+   "name": "Clover house",
+   "house": "HOUSE_clover",
+   "lot": "LOT_clover",
+   "center": [
+    40.0,
+    0.6,
+    -10.0
+   ],
+   "front": [
+    -1.0,
+    0.0,
+    -1.2246467991473532e-16
+   ],
+   "size": [
+    11.0,
+    11.0
+   ],
+   "residents": "",
+   "kind": "cottage"
+  },
+  {
+   "id": "hayfield",
+   "name": "Hayfield farmhouse",
+   "house": "HOUSE_hayfield",
+   "lot": "LOT_hayfield",
+   "center": [
+    40.0,
+    0.6,
+    10.0
+   ],
+   "front": [
+    -1.0,
+    0.0,
+    -1.2246467991473532e-16
+   ],
+   "size": [
+    11.0,
+    11.0
+   ],
+   "residents": "",
+   "kind": "cottage"
+  },
+  {
+   "id": "bluedoor",
+   "name": "Blue door cottage",
+   "house": "HOUSE_bluedoor",
+   "lot": "LOT_bluedoor",
+   "center": [
+    20.0,
+    0.6,
+    24.0
+   ],
+   "front": [
+    1.0,
+    0.0,
+    -0.0
+   ],
+   "size": [
+    11.0,
+    11.0
+   ],
+   "residents": "",
+   "kind": "cottage"
+  },
+  {
+   "id": "orchard",
+   "name": "Orchard cottage",
+   "house": "HOUSE_orchard",
+   "lot": "LOT_orchard",
+   "center": [
+    40.0,
+    0.6,
+    -24.0
+   ],
+   "front": [
+    -1.0,
+    0.0,
+    -1.2246467991473532e-16
+   ],
+   "size": [
+    11.0,
+    11.0
+   ],
+   "residents": "",
+   "kind": "cottage"
+  }
+ ],
+ "areas": [
+  {
+   "name": "Farm town",
+   "center": [
+    32,
+    0,
+    0
+   ],
+   "open": true
+  },
+  {
+   "name": "Whisper forest",
+   "center": [
+    -35,
+    0,
+    -5
+   ],
+   "open": false
+  },
+  {
+   "name": "North hills",
+   "center": [
+    5,
+    0,
+    -45
+   ],
+   "open": false
+  },
+  {
+   "name": "South beach",
+   "center": [
+    6,
+    0,
+    60
+   ],
+   "open": false
+  }
+ ],
+ "radius": 72.0
+}

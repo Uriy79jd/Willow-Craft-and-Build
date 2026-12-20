@@ -56,6 +56,9 @@ func _process(_delta: float) -> void:
 		for item in OS.get_environment("LIFESIM_BODY").split(",", false):
 			var kv := item.split("=")
 			main.ui.body_sliders[kv[0]].value = float(kv[1])
+		var bcmd := OS.get_environment("LIFESIM_BUILD")
+		if bcmd != "":
+			_build_script(bcmd)
 		var hour := OS.get_environment("LIFESIM_HOUR")
 		if hour != "":
 			Game.minutes = float(hour) * 60.0
@@ -69,3 +72,55 @@ func _process(_delta: float) -> void:
 		print("saved ", out)
 		if str(frames) == want[want.size() - 1]:
 			get_tree().quit()
+
+
+## Build-mode test steps, separated by ';': enter, cat:<name>, select:<key>, spawn:<id>@x,y,z,
+## move:<x>,<z>, yaw:<deg>, wall:<x0>,<z0>,<x1>,<z1>,<bend>,<height>, roof:<x0>,<z0>,<x1>,<z1>,<height>, free
+func _build_script(cmd: String) -> void:
+	var b: BuildMode = main.build
+	for step in cmd.split(";", false):
+		var kv := step.split(":", true, 1)
+		var k := kv[0]
+		var v := kv[1] if kv.size() > 1 else ""
+		match k:
+			"enter":
+				b.enter()
+			"free":
+				b.snap = false
+			"cat":
+				await get_tree().create_timer(0.5).timeout
+				main.build_ui._open_cat(v)
+			"select":
+				for m in b.movables:
+					if String(m.key) == v:
+						b.select(m)
+			"spawn":
+				var parts := v.split("@")
+				var p := parts[1].split(",")
+				var m := b.spawn(parts[0], Vector3(float(p[0]), 0, float(p[2])))
+				m.at = Vector3(float(p[0]), b._ground_under(Vector3(float(p[0]), 0, float(p[2])), m), float(p[2]))
+				b.apply(m)
+				b.select(m)
+			"move":
+				var p := v.split(",")
+				var m: Dictionary = b.selected
+				m.at = Vector3(float(p[0]), (m.at as Vector3).y, float(p[1]))
+				b.apply(m)
+				b._update_gizmo()
+				b._after_change()
+			"yaw":
+				b._set_yaw(deg_to_rad(float(v)))
+			"wall", "roof":
+				var p := v.split(",")
+				var s := BuiltStructure.new(k)
+				s.a = Vector3(float(p[0]), 0, float(p[1]))
+				s.b = Vector3(float(p[2]), 0, float(p[3]))
+				if k == "wall":
+					s.bend = float(p[4])
+					s.height = float(p[5])
+				else:
+					s.height = float(p[4])
+				b.add_child(s)
+				b.structures.append(s)
+				b.select(s)
+				b._after_change()

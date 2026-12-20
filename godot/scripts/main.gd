@@ -18,15 +18,33 @@ var walls := []    # [{node, outward}]
 var picks := []    # [{item, aabb}]
 var marker: MeshInstance3D
 
+var empty_lot := false
+var build: BuildMode
+var build_ui: BuildUI
+var _taps := []       # recent tap times and places, for the triple tap that opens build mode
+
 var _touches := {}
 var _press := {}
 var _pinch := 0.0
 
 
 func _ready() -> void:
+	if OS.has_environment("LIFESIM_LOT"):
+		Game.current_lot = OS.get_environment("LIFESIM_LOT")
+		Game.edit_on_arrive = OS.get_environment("LIFESIM_EDIT") == "1"
 	layout = JSON.parse_string(FileAccess.get_file_as_string("res://assets/room_layout.json"))
 	room = (load("res://assets/room.glb") as PackedScene).instantiate()
 	add_child(room)
+	# any lot but Juniper's own loft starts empty (or as the shell build mode makes for it)
+	empty_lot = Game.current_lot != "juniper" or Game.is_bulldozed("juniper")
+	if empty_lot:
+		for n in room.get_children():
+			var nm := String(n.name)
+			if nm.begins_with("WALL_") or nm.begins_with("FURN_") or nm.begins_with("DECO_"):
+				(n as Node3D).visible = false
+		layout.interactables = []
+		layout.footprints = []
+		layout.lamps = []
 	_make_world()
 	nav = RoomNav.new(layout)
 	juniper = Juniper.new()
@@ -54,9 +72,21 @@ func _ready() -> void:
 	ui.body_changed.connect(juniper.set_body)
 	ui.body_reset.connect(juniper.reset_body)
 	ui.body_editor_toggled.connect(_on_body_editor)
-	_collect_walls()
+	if not empty_lot:
+		_collect_walls()
 	_collect_picks()
 	_make_marker()
+	build = BuildMode.new()
+	add_child(build)
+	build.setup(self)
+	build_ui = BuildUI.new(build)
+	add_child(build_ui)
+	build.mode_changed.connect(_on_build_mode)
+	ui.build_pressed.connect(func(): build.enter())
+	ui.island_pressed.connect(_go_island)
+	if Game.edit_on_arrive:
+		Game.edit_on_arrive = false
+		build.enter.call_deferred()
 	if OS.has_environment("LIFESIM_SHOT"):
 		var dbg := Node.new()
 		dbg.set_script(load("res://scripts/debug_shot.gd"))
@@ -129,6 +159,32 @@ func _collect_walls() -> void:
 				(w.deco as Array).append(n)
 
 
+func _go_island() -> void:
+	if build.active:
+		build.exit()
+	get_tree().change_scene_to_file("res://scenes/island.tscn")
+
+
+func rebuild_nav() -> void:
+	nav = RoomNav.new(layout)
+	juniper.nav = nav
+
+
+## Tap targets follow the furniture after build mode moves, adds or removes it.
+func refresh_picks(_b = null) -> void:
+	picks.clear()
+	_collect_picks()
+
+
+func _on_build_mode(on: bool) -> void:
+	ui.visible = not on
+	ui.hide_menu()
+	build_ui.visible = on
+	if on:
+		await build.make_thumbs()
+		build_ui.refresh_thumbs()
+
+
 func _collect_picks() -> void:
 	for item in layout.interactables:
 		var box := AABB()
@@ -142,6 +198,9 @@ func _collect_picks() -> void:
 					var b: AABB = (mi as MeshInstance3D).global_transform * (mi as MeshInstance3D).get_aabb()
 					box = b if not found else box.merge(b)
 					found = true
+		var first := room.find_child(String(item.meshes[0]), true, false) as Node3D if item.meshes.size() > 0 else null
+		if first != null and not first.visible and String(item.meshes[0]) != "FURN_fridge_apple":
+			continue  # sold in build mode
 		if not found and item.id == "window":
 			var c: Array = layout.window.center
 			var s: Array = layout.window.size
@@ -153,7 +212,7 @@ func _collect_picks() -> void:
 		# uses is measured from it, so the builder can move or turn the piece and she follows
 		if item.meshes.size() > 0:
 			var owner_ := room.find_child(String(item.meshes[0]), true, false) as Node3D
-			if owner_ != null:
+			if owner_ != null and not item.has("home"):
 				item["owner"] = owner_
 				item["home"] = owner_.global_transform
 
@@ -186,6 +245,14 @@ func _process(delta: float) -> void:
 		(w.node as Node3D).visible = show
 		for d in w.deco:
 			(d as Node3D).visible = show
+	for s in build.structures:
+		if s.kind == "roof":
+			s.visible = build.active and s.get_meta("shown", true)
+		else:
+			var mid: Vector3 = s.mid_point()
+			var out := Vector3(mid.x, 0, mid.z)
+			var cut := out.length() > 0.5 and out.normalized().dot(vd) > 0.55
+			s.visible = not cut or (build.active and is_same(build.selected, s))
 	# light follows the time of day
 	var h := Game.hour_of_day()
 	var day := clampf(minf(fsmooth(5.5, 8.0, h), 1.0 - fsmooth(18.0, 20.5, h)), 0.0, 1.0)
@@ -215,7 +282,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		var e := event as InputEventScreenTouch
 		if e.pressed:
 			_touches[e.index] = e.position
-			_press[e.index] = {"pos": e.position, "t": Time.get_ticks_msec(), "moved": _touches.size() > 1}
+			_press[e.index] = {"pos": e.position, "t": Time.get_ticks_msec(), "moved": _touches.size() > 1, "build": false}
+			if build.active and _touches.size() == 1 and not build_ui.is_over_ui(e.position):
+				_press[e.index].build = build.touch_down(e.position)
 			if _touches.size() == 2:
 				_pinch = _touch_spread()
 				for k in _press:
@@ -225,7 +294,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			var was_single := _touches.size() == 1
 			_touches.erase(e.index)
 			_press.erase(e.index)
-			if p and was_single and not p.moved and Time.get_ticks_msec() - int(p.t) < TAP_TIME:
+			if p and p.build:
+				build.touch_up(e.position)
+				if not p.moved:
+					build.tap(e.position)
+			elif p and was_single and not p.moved and Time.get_ticks_msec() - int(p.t) < TAP_TIME:
 				_tap(e.position)
 	elif event is InputEventScreenDrag:
 		var e := event as InputEventScreenDrag
@@ -234,7 +307,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			var p = _press.get(e.index)
 			if p and (p.moved or e.position.distance_to(p.pos) > TAP_MOVE):
 				p.moved = true
-				rig.orbit(e.relative)
+				if p.build:
+					build.touch_drag(e.position)
+				else:
+					rig.orbit(e.relative)
 		elif _touches.size() >= 2:
 			var d := _touch_spread()
 			if _pinch > 1.0 and d > 1.0:
@@ -265,7 +341,22 @@ var _menu_hit := Vector3.INF   # where the furniture under the open menu was tap
 
 
 func _tap(pos: Vector2) -> void:
+	if build.active:
+		if not build_ui.is_over_ui(pos):
+			build.tap(pos)
+		return
 	if ui.is_over_ui(pos):
+		return
+	# three quick taps on a piece or the floor open build mode
+	var now := Time.get_ticks_msec()
+	_taps.append([now, pos])
+	while _taps.size() > 0 and now - int(_taps[0][0]) > 700:
+		_taps.pop_front()
+	if _taps.size() >= 3 and (_taps[0][1] as Vector2).distance_to(pos) < 70.0:
+		_taps.clear()
+		build.enter()
+		await get_tree().process_frame
+		build.select(build.piece_at(pos))
 		return
 	ui.hide_menu()
 	var from := rig.cam.project_ray_origin(pos)

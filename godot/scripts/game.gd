@@ -15,8 +15,42 @@ const SPEEDS := [0.0, 1.0, 3.0, 8.0]
 var needs := {"hunger": 72.0, "energy": 80.0, "comfort": 65.0, "fun": 55.0}
 var minutes := 8.0 * 60.0  # minutes since day 1 started
 var speed_index := 1
-var coins := 120
+var coins := 2500
+## Which lot on the island is open, and whether to go straight into build mode there.
+var current_lot := "juniper"
+var edit_on_arrive := false
+var island := {"bulldozed": []}   # saved island state
 var _last_whole_minute := -1
+
+
+func _ready() -> void:
+	if FileAccess.file_exists("user://island.json"):
+		var d = JSON.parse_string(FileAccess.get_file_as_string("user://island.json"))
+		if typeof(d) == TYPE_DICTIONARY:
+			island = d
+
+
+func save_island() -> void:
+	var f := FileAccess.open("user://island.json", FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify(island))
+
+
+func is_bulldozed(lot: String) -> bool:
+	return lot in island.get("bulldozed", [])
+
+
+func bulldoze(lot: String) -> void:
+	if not is_bulldozed(lot):
+		island.bulldozed.append(lot)
+	# everything built on the lot goes with the house
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://house_%s.json" % lot))
+	save_island()
+
+
+func unbulldoze(lot: String) -> void:
+	island.bulldozed.erase(lot)
+	save_island()
 
 
 func _process(delta: float) -> void:

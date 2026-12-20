@@ -10,6 +10,8 @@ signal hair_pressed
 signal body_changed(id: String, value: float)
 signal body_reset
 signal body_editor_toggled(open: bool)
+signal build_pressed
+signal island_pressed
 
 const INK := Color("3b2418")
 const PAPER := Color(0.97, 0.93, 0.86, 0.94)
@@ -180,6 +182,20 @@ func _build_top() -> void:
 		b.pressed.connect(func(): Game.set_speed(i))
 		h.add_child(b)
 		speed_buttons.append(b)
+	var bb := Button.new()
+	bb.icon = load("res://assets/ui/hammer.png")
+	bb.expand_icon = true
+	bb.custom_minimum_size = Vector2(64, 52)
+	bb.tooltip_text = "Build"
+	bb.pressed.connect(func(): build_pressed.emit())
+	h.add_child(bb)
+	var ib := Button.new()
+	ib.icon = load("res://assets/ui/island.png")
+	ib.expand_icon = true
+	ib.custom_minimum_size = Vector2(64, 52)
+	ib.tooltip_text = "Island"
+	ib.pressed.connect(func(): island_pressed.emit())
+	h.add_child(ib)
 
 
 func _build_needs() -> void:

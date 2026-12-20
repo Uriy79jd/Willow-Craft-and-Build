@@ -8,6 +8,9 @@ var distance := 8.2
 var target := Vector3(0.0, 0.9, 0.0)
 var bounds := AABB(Vector3(-3, 0, -2.5), Vector3(6, 2, 5))
 var cam: Camera3D
+var min_dist := 2.2
+var max_dist := 13.0
+var far := 80.0
 
 var _yaw_goal := yaw
 var _pitch_goal := pitch
@@ -19,7 +22,7 @@ func _ready() -> void:
 	cam = Camera3D.new()
 	cam.fov = 38.0
 	cam.near = 0.05
-	cam.far = 80.0
+	cam.far = far
 	add_child(cam)
 	_apply()
 
@@ -30,7 +33,7 @@ func orbit(rel: Vector2) -> void:
 
 
 func zoom(factor: float) -> void:
-	_dist_goal = clampf(_dist_goal * factor, 2.2, 13.0)
+	_dist_goal = clampf(_dist_goal * factor, min_dist, max_dist)
 
 
 func pan(rel: Vector2) -> void:
