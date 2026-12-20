@@ -371,37 +371,18 @@ def build_duvet():
 
 
 def build_bed():
+    import bedroom_model as BR
+    BR.make_textures(os.environ["TEX_DIR"], force=True)
+    BC = BR.materials(mat, os.environ["TEX_DIR"])
     b = Builder("FURN_bed")
     x0, x1, y0, y1 = -0.1, 1.5, 0.35, 2.45
     cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
-    W, L = x1 - x0, y1 - y0
-    # frame (dark wood) + legs
-    b.box((cx, cy, 0.22), (W, L, 0.16), M["darkwood"], bevel=0.02, tile=0.8)
-    for lx in (x0 + 0.06, x1 - 0.06):
-        for ly in (y0 + 0.06, y1 - 0.06):
-            b.box((lx, ly, 0.07), (0.07, 0.07, 0.14), M["darkwood"], bevel=0.01)
-    # upholstered headboard
-    b.rbox((cx, y1 - 0.05, 0.75), (W + 0.06, 0.12, 0.9), 0.05, M["tan"], cuts=4)
-    # mattress + duvet
-    b.rbox((cx, cy - 0.02, 0.38), (W - 0.06, L - 0.12, 0.2), 0.05, M["sheet"], cuts=4)
-    # top sheet turned down under the pillows (the duvet is its own moving object)
-    b.rbox((cx, y1 - 0.42, 0.485), (W - 0.04, 0.12, 0.025), 0.012, M["sheet"], cuts=3)
-    # pillows
-    b.rbox((cx - 0.38, y1 - 0.28, 0.58), (0.62, 0.32, 0.13), 0.06, M["pillow_y"], cuts=5, puff=0.03,
-           rot=(0.35, 0, 0))
-    b.rbox((cx + 0.38, y1 - 0.28, 0.58), (0.62, 0.32, 0.13), 0.06, M["pillow_p"], cuts=5, puff=0.03,
-           rot=(0.35, 0, 0))
-    b.rbox((cx + 0.15, y1 - 0.5, 0.6), (0.4, 0.24, 0.1), 0.05, M["sheet"], cuts=4, puff=0.02,
-           rot=(0.25, 0, 0.2))
+    BR.bed(b, BC, x0, x1, y0, y1)
     b.finish()
-    # bed rug
+    # bed rug, with fringe on its short ends
     b = Builder("DECO_bedrug")
-    b.box((cx, 0.9, 0.006), (2.3, 1.6, 0.012), M["rug2"])
-    fs = list(b.bm.faces)
-    for f in fs:
-        if f.normal.z > 0.9:
-            for l, uv in zip(f.loops, [(0, 0), (1, 0), (1, 1), (0, 1)]):
-                l[b.uv].uv = uv
+    import living_model as LV
+    LV.rug(b, BC, cx, 0.9, 2.3, 1.6, m=M["rug2"])
     b.finish()
     build_duvet()
     foot("bed", x0, x1, y0, y1)
@@ -415,47 +396,23 @@ def build_bed():
     # nightstand + orb lamp
     b = Builder("FURN_nightstand")
     nx, ny = 1.9, 2.25
-    b.box((nx, ny, 0.27), (0.5, 0.4, 0.5), M["walnut"], bevel=0.015)
-    b.box((nx, ny - 0.2, 0.32), (0.44, 0.01, 0.16), M["oak"])
-    b.sphere((nx, ny - 0.215, 0.32), (0.02, 0.02, 0.02), M["brass"], seg=8, rings=6)
-    b.cyl((nx + 0.08, ny + 0.02, 0.54), 0.06, 0.02, M["brass"], seg=16)
-    b.cyl((nx + 0.08, ny + 0.02, 0.62), 0.008, 0.16, M["brass"], seg=8)
-    b.sphere((nx + 0.08, ny + 0.02, 0.76), (0.09, 0.09, 0.09), M["bulb"], seg=20, rings=12)
-    b.tube([(nx + 0.08 + 0.12 * math.cos(a), ny + 0.02 + 0.12 * math.sin(a) * 0.4,
-             0.76 + 0.12 * math.sin(a)) for a in [i * math.pi / 12 for i in range(25)]], 0.006, M["brass"], seg=6)
-    b.lathe((nx - 0.12, ny + 0.05, 0.52), [(0.04, 0), (0.045, 0.09), (0.04, 0.1)], M["mug"], seg=14)
-    b.box((nx - 0.1, ny - 0.08, 0.53), (0.16, 0.11, 0.03), BOOK_MATS[1], bevel=0.004)
+    BR.nightstand(b, BC, nx, ny, mat, os.environ["TEX_DIR"])
     b.finish()
     foot("nightstand", nx - 0.25, nx + 0.25, ny - 0.2, ny + 0.2)
     LAYOUT["lamps"] = [{"pos": G(nx + 0.08, ny + 0.02, 0.8), "color": [1.0, 0.78, 0.5], "energy": 1.6, "range": 4.0}]
 
 
 def build_dresser():
+    import bedroom_model as BR
+    BC = BR.materials(mat, os.environ["TEX_DIR"])
     b = Builder("FURN_dresser")
     x0, x1, y0, y1 = -1.9, -0.7, 2.02, 2.45
-    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
-    b.box((cx, cy, 0.42), (x1 - x0, y1 - y0, 0.72), M["darkwood"], bevel=0.015, tile=0.8)
-    for i, z in enumerate((0.25, 0.58)):
-        b.box((cx, y0 - 0.005, z), (x1 - x0 - 0.08, 0.02, 0.28), M["walnut"], bevel=0.008)
-        b.tube([(cx - 0.18, y0 - 0.03, z + 0.05), (cx - 0.18, y0 - 0.05, z + 0.05),
-                (cx + 0.18, y0 - 0.05, z + 0.05), (cx + 0.18, y0 - 0.03, z + 0.05)], 0.008, M["brass"], seg=6)
-    for lx in (x0 + 0.05, x1 - 0.05):
-        b.box((lx, cy, 0.03), (0.04, 0.3, 0.06), M["steel"])
-    top = 0.78
-    potted_plant(b, x0 + 0.2, cy, top, 1.0, "leafy")
-    potted_plant(b, x0 + 0.42, cy + 0.02, top, 0.8, "cactus")
-    for i in range(3):
-        b.box((x1 - 0.25, cy, top + 0.025 + i * 0.035), (0.26 - i * 0.02, 0.19, 0.033), BOOK_MATS[i + 2],
-              bevel=0.004, rot=0.1 * i)
-    b.lathe((x1 - 0.55, cy + 0.05, top), [(0.05, 0), (0.07, 0.08), (0.04, 0.2), (0.05, 0.24)], M["ceramic_b"], seg=16)
+    BR.dresser(b, BC, x0, x1, y0, y1, potted_plant)
     b.finish()
     foot("dresser", x0, x1, y0, y1)
     # framed prints above
     b = Builder("DECO_prints")
-    for (x, z, w, h, m) in ((-1.75, 1.6, 0.42, 0.55, M["print_sun"]), (-1.25, 1.75, 0.38, 0.48, M["print_leaf"]),
-                            (-0.8, 1.55, 0.4, 0.5, M["print_wave"])):
-        b.box((x, RY - 0.015, z), (w + 0.05, 0.03, h + 0.05), M["glass_frame"])
-        b.plane((x, RY - 0.032, z), w - 0.02, h - 0.02, m, normal="-y")
+    BR.prints(b, BC, M, RY)
     b.finish()
 
 
@@ -488,12 +445,10 @@ def build_bookshelf():
     x0, x1, y0, y1 = -2.98, -2.6, 0.3, 1.9
     H = 2.3
     cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
-    # sides, back, shelves (black steel + oak shelves)
-    for y in (y0 + 0.02, y1 - 0.02, cy):
-        b.box((cx, y, H / 2), (x1 - x0, 0.04, H), M["steel"])
     shelves = [0.05, 0.48, 0.92, 1.36, 1.8, 2.26]
-    for z in shelves:
-        b.box((cx, cy, z), (x1 - x0, y1 - y0, 0.035), M["oak"], bevel=0.005)
+    import desk_model as DK
+    DK.make_textures(os.environ["TEX_DIR"])
+    DK.bookshelf_frame(b, DK.materials(mat, os.environ["TEX_DIR"]), x0, x1, y0, y1, H, shelves)
     # books
     for si, z in enumerate(shelves[:-1]):
         for (ya, yb) in ((y0 + 0.05, cy - 0.03), (cy + 0.03, y1 - 0.05)):
@@ -536,29 +491,14 @@ def build_bookshelf():
 
 
 def build_living():
+    import living_model as LV
+    LV.make_textures(os.environ["TEX_DIR"], force=True)
+    LC = LV.materials(mat, os.environ["TEX_DIR"])
     # sofa against west wall, facing +x
     b = Builder("FURN_sofa")
     x0, x1, y0, y1 = -2.95, -2.1, -2.0, 0.0
     cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
-    L = y1 - y0
-    b.rbox((cx, cy, 0.26), (x1 - x0, L, 0.2), 0.04, M["sofa"], cuts=4)  # base
-    b.rbox((x0 + 0.13, cy, 0.6), (0.24, L, 0.55), 0.08, M["sofa"], cuts=5, puff=0.02,
-           rot=(0, -0.08, 0))  # back
-    for y in (y0 + 0.1, y1 - 0.1):  # arms
-        b.rbox((cx, y, 0.45), (x1 - x0, 0.2, 0.42), 0.08, M["sofa"], cuts=4)
-    for i in range(2):  # seat cushions
-        y = y0 + 0.22 + (L - 0.44) * (i + 0.5) / 2
-        b.rbox((cx + 0.08, y, 0.43), (x1 - x0 - 0.2, (L - 0.44) / 2 - 0.02, 0.16), 0.06, M["sofa"], cuts=5,
-               puff=0.02)
-    # throw pillows tucked into the corners against the arms, so all three seats are free to sit on
-    for (x, y, z, m, r, sz) in ((x0 + 0.30, -1.70, 0.68, M["cush_o"], 0.35, 0.40),
-                                (x0 + 0.27, -0.19, 0.70, M["cush_m"], -0.40, 0.36),
-                                (x0 + 0.36, -0.29, 0.66, M["cush_r"], -0.20, 0.38)):
-        b.rbox((x, y, z), (0.14, sz, sz), 0.07, m, cuts=5, puff=0.03, rot=(r, -0.25, 0))
-    for y in (y0 + 0.08, y1 - 0.08):
-        for x in (x0 + 0.08, x1 - 0.08):
-            b.lathe((x, y, 0.0), [(0.02, 0), (0.025, 0.16)], M["walnut"], seg=8)
-    b.box((cx + 0.1, y1 - 0.4, 0.52), (0.4, 0.5, 0.02), mat("Throw", "#e9d5b3", 0.95), bevel=0.01, rot=0.2)
+    LV.sofa(b, LC, x0, x1, y0, y1)
     b.finish()
     foot("sofa", x0, x1, y0, y1)
     interact("sofa", "Sofa", G(cx, cy, 0.5), G(IX.SOFA_ANCHOR.pos[0], IX.SOFA_ANCHOR.pos[1]),
@@ -569,47 +509,18 @@ def build_living():
 
     # rug + coffee table with tea set
     b = Builder("DECO_rug")
-    b.box((-1.45, -1.0, 0.006), (2.4, 2.4, 0.012), M["rug1"])
-    for f in b.bm.faces:
-        if f.normal.z > 0.9:
-            for l, uv in zip(f.loops, [(0, 0), (1, 0), (1, 1), (0, 1)]):
-                l[b.uv].uv = uv
+    LV.rug(b, LC, -1.45, -1.0, 2.4, 2.4)
     b.finish()
     b = Builder("FURN_coffeetable")
     tx, ty = -1.4, -1.0
-    b.box((tx, ty, 0.4), (0.65, 1.0, 0.05), M["oak"], bevel=0.015)
-    b.box((tx, ty, 0.14), (0.6, 0.95, 0.025), M["oak"], bevel=0.008)
-    for x in (tx - 0.28, tx + 0.28):
-        for y in (ty - 0.44, ty + 0.44):
-            b.box((x, y, 0.2), (0.035, 0.035, 0.38), M["steel"])
-    # teapot (lathe) + spout + handle, two cups
-    tz = 0.425
-    b.lathe((tx, ty - 0.1, tz), [(0.05, 0), (0.09, 0.03), (0.1, 0.07), (0.085, 0.12), (0.04, 0.14),
-                                  (0.045, 0.15), (0.0, 0.165)], M["ceramic"], seg=20, close_top=False)
-    b.sphere((tx, ty - 0.1, tz + 0.175), (0.015, 0.015, 0.015), M["ceramic"], seg=8, rings=6)
-    b.tube([(tx + 0.08, ty - 0.1, tz + 0.06), (tx + 0.13, ty - 0.1, tz + 0.09), (tx + 0.16, ty - 0.1, tz + 0.13)],
-           0.014, M["ceramic"], seg=8, r_end=0.008)
-    b.tube([(tx - 0.08, ty - 0.1, tz + 0.11), (tx - 0.14, ty - 0.1, tz + 0.1), (tx - 0.14, ty - 0.1, tz + 0.04),
-            (tx - 0.09, ty - 0.1, tz + 0.03)], 0.008, M["ceramic"], seg=6)
-    b.cyl((tx, ty - 0.1, tz - 0.004), 0.16, 0.008, M["oak"], seg=24)
-    for (dx, dy) in ((0.15, 0.2), (-0.12, 0.25)):
-        b.lathe((tx + dx, ty + dy, tz), [(0.03, 0), (0.045, 0.05), (0.047, 0.055)], M["ceramic_b"], seg=14)
-        b.cyl((tx + dx, ty + dy, tz + 0.045), 0.04, 0.004, mat("Tea", "#8a5a2b", 0.2), seg=14)
-    b.box((tx + 0.12, ty + 0.35, tz + 0.012), (0.2, 0.26, 0.025), BOOK_MATS[4], bevel=0.004, rot=0.3)
+    LV.coffee_table(b, LC, tx, ty, BOOK_MATS, M["page_edge"])
     b.finish()
     foot("coffeetable", tx - 0.33, tx + 0.33, ty - 0.5, ty + 0.5)
 
     # floor lamp in the corner
     b = Builder("FURN_floorlamp")
     lx, ly = -2.72, -2.25
-    b.cyl((lx, ly, 0.015), 0.16, 0.03, M["steel"], seg=20)
-    b.cyl((lx, ly, 0.8), 0.012, 1.6, M["brass"], seg=8)
-    for i in range(4):
-        z = 0.95 + i * 0.22
-        a = 0.6 + i * 0.9
-        px, py = lx + 0.16 * math.cos(a), ly + 0.16 * math.sin(a)
-        b.tube([(lx, ly, z - 0.05), (px, py, z)], 0.008, M["brass"], seg=6)
-        b.sphere((px, py, z + 0.03), (0.065, 0.065, 0.065), M["bulb"], seg=14, rings=8)
+    LV.floor_lamp(b, LC, lx, ly)
     b.finish()
     foot("floorlamp", lx - 0.2, lx + 0.25, ly - 0.2, ly + 0.25)
     LAYOUT["lamps"].append({"pos": G(lx, ly, 1.4), "color": [1.0, 0.8, 0.55], "energy": 2.2, "range": 5.0})
@@ -638,24 +549,13 @@ def build_living():
 
 
 def build_desk():
+    import desk_model as DK
+    DK.make_textures(os.environ["TEX_DIR"], force=True)
+    DC = DK.materials(mat, os.environ["TEX_DIR"])
     b = Builder("FURN_desk")
     x0, x1, y0, y1 = 2.35, 2.95, -0.6, 0.6
     cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
-    b.box((cx, cy, 0.74), (x1 - x0, y1 - y0, 0.04), M["oak"], bevel=0.01)
-    for y in (y0 + 0.04, y1 - 0.04):
-        b.box((cx, y, 0.37), (x1 - x0 - 0.06, 0.04, 0.72), M["steel"])
-    b.box((x1 - 0.05, cy, 0.62), (0.03, y1 - y0 - 0.08, 0.2), M["steel"])
-    # laptop facing -x (toward the chair)
-    lx = cx - 0.05
-    b.box((lx, cy, 0.77), (0.26, 0.36, 0.015), M["laptop"], bevel=0.004)
-    b.box((lx + 0.13, cy, 0.89), (0.012, 0.36, 0.24), M["laptop"], bevel=0.004, rot=(0, -0.25, 0))
-    b.plane((lx + 0.12, cy, 0.89), 0.33, 0.21, M["screen"], normal="-x", rot=(0, -0.25, 0))
-    potted_plant(b, cx + 0.12, cy - 0.45, 0.76, 0.8, "leafy")
-    # desk lamp
-    b.cyl((cx + 0.15, cy + 0.32, 0.77), 0.05, 0.02, M["steel"], seg=12)
-    b.tube([(cx + 0.15, cy + 0.32, 0.78), (cx + 0.15, cy + 0.3, 1.05), (cx + 0.0, cy + 0.2, 1.12)], 0.008,
-           M["steel"], seg=6)
-    b.cyl((cx - 0.02, cy + 0.19, 1.08), 0.06, 0.1, M["cush_m"], seg=14, r2=0.025, rot=(0.6, 0.3, 0))
+    DK.desk(b, DC, x0, x1, y0, y1, potted_plant)
     b.finish()
     # her coffee mug: its own object, so it can hide while the one in her hand is shown
     import mug_model
@@ -668,10 +568,7 @@ def build_desk():
     # chair (separate so it can be skipped in footprints)
     b = Builder("FURN_chair")
     chx, chy = 2.05, 0.0
-    b.rbox((chx, chy, 0.47), (0.46, 0.46, 0.07), 0.03, M["tan"], cuts=4, puff=0.01)
-    b.rbox((chx - 0.22, chy, 0.78), (0.05, 0.42, 0.42), 0.02, M["tan"], cuts=3, rot=(0, -0.1, 0))
-    for (dx, dy) in ((-0.18, -0.18), (-0.18, 0.18), (0.18, -0.18), (0.18, 0.18)):
-        b.box((chx + dx, chy + dy, 0.22), (0.035, 0.035, 0.44), M["walnut"])
+    DK.chair(b, DC, chx, chy)
     b.finish()
     foot("desk", x0, x1, y0, y1)
     interact("desk", "Desk", G(cx, cy, 0.8), G(IX.DESK_ANCHOR.pos[0], IX.DESK_ANCHOR.pos[1]),
