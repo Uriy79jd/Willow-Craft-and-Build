@@ -141,6 +141,11 @@ def baseboard(b, p0, p1, normal_axis, sign):
 
 
 def build_structure():
+    import living_model as LV
+    import structure_model as SM
+    LV.make_textures(os.environ["TEX_DIR"])
+    SM.make_textures(os.environ["TEX_DIR"], force=True)
+    SC = SM.materials(mat, os.environ["TEX_DIR"])
     # floor slab
     b = Builder("FLOOR")
     fs = b.box((0, 0, -0.1), (2 * RX + 2 * WT, 2 * RY + 2 * WT, 0.2), M["found"], tile=1.6)
@@ -154,14 +159,18 @@ def build_structure():
     wall_piece(b, -RX - WT, RX + WT, RY, RY + WT, 0, WALL_H, 1, -1, M["brick"])
     baseboard(b, (-RX, RY), (RX, RY), 1, -1)
     b.tube([(-RX, RY - 0.08, 2.75), (RX, RY - 0.08, 2.75)], 0.035, M["steel"], seg=10)
-    for x in (-2.0, 0.0, 2.0):
-        b.box((x, RY - 0.04, 2.75), (0.03, 0.08, 0.03), M["steel"])
+    SM.pipe_brackets(b, SC, RX, RY)
+    SM.crown(b, SC, (-RX, RY), (RX, RY), (0, -1), WALL_H)
+    SM.plate(b, SC, 0.6, RY, 0.3, (0, -1), "outlet")
+    SM.plate(b, SC, 2.1, RY, 0.3, (0, -1), "outlet")
     b.finish()
 
     # West (left) wall: charcoal plaster
     b = Builder("WALL_W")
-    wall_piece(b, -RX - WT, -RX, -RY, RY, 0, WALL_H, 0, 1, M["charcoal"])
+    wall_piece(b, -RX - WT, -RX, -RY, RY, 0, WALL_H, 0, 1, SC["charcoal"])
     baseboard(b, (-RX, -RY), (-RX, RY), 0, 1)
+    SM.crown(b, SC, (-RX, -RY), (-RX, RY), (1, 0), WALL_H)
+    SM.plate(b, SC, -RX, 0.15, 0.3, (1, 0), "outlet")
     b.finish()
 
     # East (right) wall: big steel-framed window y -1..2, z 0.7..2.6
@@ -187,22 +196,23 @@ def build_structure():
     for i in range(1, 3):
         z = wz0 + (wz1 - wz0) * i / 3
         b.box((fx, (wy0 + wy1) / 2, z), (0.05, wy1 - wy0, 0.03), M["steel"])
+    SM.window_detail(b, SC, RX, wy0, wy1, wz0, wz1)
+    SM.crown(b, SC, (RX, -RY), (RX, RY), (-1, 0), WALL_H)
+    SM.plate(b, SC, RX, -1.6, 0.3, (-1, 0), "outlet")
     b.finish()
 
     # South (front) wall: cream plaster, door x -1.9..-1.05
     b = Builder("WALL_S")
     dx0, dx1, dh = -1.95, -1.05, 2.2
-    wall_piece(b, -RX - WT, dx0, -RY - WT, -RY, 0, WALL_H, 1, 1, M["cream"])
-    wall_piece(b, dx1, RX + WT, -RY - WT, -RY, 0, WALL_H, 1, 1, M["cream"])
-    wall_piece(b, dx0, dx1, -RY - WT, -RY, dh, WALL_H, 1, 1, M["cream"])
+    wall_piece(b, -RX - WT, dx0, -RY - WT, -RY, 0, WALL_H, 1, 1, SC["cream"])
+    wall_piece(b, dx1, RX + WT, -RY - WT, -RY, 0, WALL_H, 1, 1, SC["cream"])
+    wall_piece(b, dx0, dx1, -RY - WT, -RY, dh, WALL_H, 1, 1, SC["cream"])
     baseboard(b, (-RX, -RY), (dx0, -RY), 1, 1)
     baseboard(b, (dx1, -RY), (RX, -RY), 1, 1)
-    # door + frame
-    b.box(((dx0 + dx1) / 2, -RY - WT / 2, dh / 2), (dx1 - dx0 - 0.02, 0.05, dh - 0.01), M["walnut"], bevel=0.01)
-    for x in (dx0 + 0.03, dx1 - 0.03):
-        b.box((x, -RY + 0.01, dh / 2), (0.06, 0.04, dh), M["white"])
-    b.box(((dx0 + dx1) / 2, -RY + 0.01, dh + 0.03), (dx1 - dx0 + 0.06, 0.04, 0.06), M["white"])
-    b.sphere((dx1 - 0.12, -RY - 0.01, 1.0), (0.03, 0.03, 0.03), M["brass"], seg=10, rings=6)
+    # door, casing and the coat rail beside it
+    SM.door(b, SC, dx0, dx1, dh, RY, WT)
+    SM.crown(b, SC, (-RX, -RY), (RX, -RY), (0, 1), WALL_H)
+    SM.plate(b, SC, dx1 + 0.12, -RY, 1.15, (0, 1), "switch")
     # records on the wall
     for i, x in enumerate((-0.6, -0.15, 0.3)):
         b.cyl((x, -RY + 0.012, 1.85 + 0.12 * (i % 2)), 0.16, 0.01, M["vinyl"], seg=24,
@@ -716,42 +726,16 @@ def build_kitchen():
 
 # ------------------------------------------------------------------ garden outside
 def build_garden():
-    b = Builder("GARDEN_ground")
-    fs = b.box((0, 0, -0.16), (40, 40, 0.1), M["grass"], tile=3.0)
-    b.box((-1.5, -6.0, -0.1), (1.2, 7.0, 0.04), M["paving"], tile=1.2)
-    b.box((-1.5, -2.9, -0.07), (1.4, 0.6, 0.1), M["paving"], tile=1.2)
-    b.finish()
-    b = Builder("GARDEN_trees")
-    trees = [(6.5, 3.5, 1.1), (7.5, -1.5, 0.9), (-6.5, 4.0, 1.2), (5.0, 7.0, 1.0), (-4.0, -6.5, 0.8),
-             (3.0, -7.0, 0.7), (-7.5, -2.0, 0.9), (0.5, 7.5, 1.1)]
-    for i, (x, y, s) in enumerate(trees):
-        b.cyl((x, y, 1.0 * s), 0.12 * s, 2.0 * s, M["bark"], seg=10, r2=0.08 * s)
-        for k in range(6):
-            a = RND.uniform(0, 2 * math.pi)
-            r = RND.uniform(0.2, 0.9) * s
-            c = (x + math.cos(a) * r, y + math.sin(a) * r, (2.2 + RND.uniform(-0.3, 0.8)) * s)
-            rad = RND.uniform(0.7, 1.1) * s
-            fs = b.sphere(c, (rad, rad, rad * 0.85), RND.choice([M["foliage"], M["foliage2"]]), seg=10, rings=7)
-            b.jitter(fs, 0.12 * s, seed=i * 10 + k)
-    # hedge bushes along the house
-    for i in range(10):
-        x = -3.5 + i * 0.8
-        fs = b.sphere((x, 3.2, 0.3), (0.5, 0.45, 0.45), RND.choice([M["foliage"], M["foliage2"]]), seg=10, rings=7)
-        b.jitter(fs, 0.06, seed=200 + i)
-    for i in range(5):
-        y = -2.4 + i * 0.6
-        if -1.2 < y < 2.2:
-            continue
-        fs = b.sphere((3.7, y, 0.28), (0.4, 0.4, 0.4), M["foliage2"], seg=10, rings=7)
-        b.jitter(fs, 0.06, seed=300 + i)
-    b.finish()
-    b = Builder("GARDEN_fence")
-    for i in range(30):
-        x = -9 + i * 0.6
-        b.box((x, 9.0, 0.45), (0.1, 0.05, 0.9), M["fence"], bevel=0.01)
-    b.box((0, 8.98, 0.7), (18, 0.04, 0.08), M["fence"])
-    b.box((0, 8.98, 0.3), (18, 0.04, 0.08), M["fence"])
-    b.finish()
+    import structure_model as SM
+    SC = SM.materials(mat, os.environ["TEX_DIR"])
+    bg = Builder("GARDEN_ground")
+    bg.box((0, 0, -0.16), (40, 40, 0.1), M["grass"], tile=3.0)
+    bt = Builder("GARDEN_trees")
+    bf = Builder("GARDEN_fence")
+    SM.garden(bt, bf, bg, SC, M, RND)
+    bg.finish()
+    bt.finish()
+    bf.finish()
 
 
 # ------------------------------------------------------------------ build all
